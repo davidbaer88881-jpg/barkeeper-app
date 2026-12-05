@@ -113,6 +113,8 @@ nav.bot button.on .ic{filter:none;transform:translateY(-1px) scale(1.1)}
 .item .em{width:48px;height:48px;border-radius:14px;background:var(--card2);display:grid;place-items:center;font-size:26px;flex:none}
 .item .nm{font-weight:700}
 .item .ds{color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .ing{display:block;margin-top:4px;color:var(--mut);font-size:12.5px;line-height:1.35;background:none;border:0;padding:0;text-align:left;font:inherit;font-size:12.5px;cursor:pointer}
+.item .ing b{color:var(--acc,#a78bfa);font-weight:600}
 .item .pr{font-weight:700;white-space:nowrap}
 .item.so .em,.item.so .nm,.item.so .pr{opacity:.4}
 .flex1{flex:1;min-width:0}
@@ -405,6 +407,24 @@ function ingr(desc) {
   const d = String(desc || ''), i = d.indexOf(':');
   return { base: i >= 0 ? d.slice(0, i).trim() : '', list: (i >= 0 ? d.slice(i + 1) : d).split(',').map(x => x.trim()).filter(Boolean) };
 }
+/* Eingebaute Rezepte: greifen, wenn ein Getränk dieses Namens keine Zutaten eingetragen hat */
+const RECIPES = {
+  'halts maul reinhardt': 'Virgin Sunrise: Orangensaft, Grenadine',
+  'tim gioh': 'Virgin Mojito: Limette, frische Minze, brauner Zucker, Sprudelwasser',
+  'micha wars': 'Florida: Orangensaft, Ananassaft, Grapefruitsaft, Zitronensaft, Grenadine',
+  'coconut by feli': 'Coconut Kiss: Ananassaft, Sahne, Kokosnuss',
+  'nike bike skibedi van dike': 'Vodka O: Vodka, Orangensaft',
+  'sexuelle handlung': 'Vodka, Sprite',
+  'frau kirsch': 'Kirschlikör, Fanta',
+  'reinhardts rope': 'Vodka, Cola',
+  'christian lindner': 'Kirschlikör, Sprite',
+  'urs holzmeister': 'Kirschlikör, Cola',
+  'muttizettel': 'Mojito: weißer Rum, Limette, brauner Zucker, frische Minze',
+  'leben ist scheisse aber yolo': 'Wildberry Lillet: Lillet Blanc, Wild-Berry-Limo, gefrorene Beeren',
+  'leben ist scheise aber yolo': 'Wildberry Lillet: Lillet Blanc, Wild-Berry-Limo, gefrorene Beeren'
+};
+const normName = n => String(n || '').toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+function fillRecipes(menu) { let ch = false; (menu || []).forEach(m => { if (m && !String(m.desc || '').trim()) { const r = RECIPES[normName(m.name)]; if (r) { m.desc = r; ch = true; } } }); return ch; }
 const STATUS = { sending:'Wird gesendet…', new:'Eingegangen', prep:'Wird gemixt', ready:'Fertig – abholen!', done:'Abgeholt', cancel:'Storniert' };
 const EMOJIS = ['🍹','🍸','🍺','🍻','🍷','🥂','🥃','🍾','🧉','🍶','🥤','🧃','☕','💧','🍋','🍓','🍊','🥥','🍉','🔥','❄️','🌶️','🍫','🥨'];
 
@@ -456,6 +476,7 @@ const Bar = {
     if (typeof S.showStaff !== 'boolean') S.showStaff = true;
     if (!S.agg || typeof S.agg !== 'object') { S.agg = { top3: {}, alltime: {} }; (S.orders || []).filter(o => o.status !== 'cancel').forEach(o => this.aggAdd(o, 1)); }
     S.agg.top3 = S.agg.top3 || {}; S.agg.alltime = S.agg.alltime || {};
+    fillRecipes(S.menu);
     this.save();
   },
   async ensureKeys() {
@@ -744,14 +765,16 @@ const Bar = {
           <div><label class="lb">Preis (€)${this.S.free ? ' · optional' : ''}</label><input class="in" id="f-price" inputmode="decimal" placeholder="${this.S.free ? 'leer = 0' : '7,50'}"></div>
           <div><label class="lb">Kategorie</label><input class="in" id="f-cat" list="catlist" maxlength="24" placeholder="Cocktails" value="${esc(cats[0] || '')}"><datalist id="catlist">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
         </div>
-        <div class="sec"><label class="lb">Beschreibung (optional)</label><input class="in" id="f-desc" maxlength="70" placeholder="Wodka, Ginger Beer, Limette"></div>
+        <div class="sec"><label class="lb">Zutaten (mit Komma trennen, optional)</label><input class="in" id="f-desc" maxlength="140" placeholder="Wodka, Ginger Beer, Limette"></div>
         <div class="row sec"><button class="btn ghost" data-a="formToggle">Abbrechen</button><button class="btn pri" style="flex:1" data-a="addDrink">＋ Hinzufügen</button></div>
       </div>` : `<button class="btn pri block" data-a="formToggle">＋ Getränk hinzufügen</button>`;
     return `<div class="h2">Getränkekarte</div>${form}
       ${cats.map(cat => `<div class="cat-h">${esc(cat)}</div>${this.S.menu.filter(m => m.cat === cat).map(m => `
         <div class="item ${m.soldOut ? 'so' : ''}">
           <div class="em">${esc(m.emoji)}</div>
-          <div class="flex1"><div class="nm">${esc(m.name)}</div><div class="ds">${rsx[m.id] ? `<span class="stars">★</span> <b>${rsx[m.id].avg.toFixed(1)}</b> (${rsx[m.id].n}) · ` : ''}${m.soldOut ? '🚫 Ausverkauft' : esc(m.desc || '')}</div></div>
+          <div class="flex1"><div class="nm">${esc(m.name)}</div><div class="ds">${rsx[m.id] ? `<span class="stars">★</span> <b>${rsx[m.id].avg.toFixed(1)}</b> (${rsx[m.id].n}) · ` : ''}${m.soldOut ? '🚫 Ausverkauft' : ''}</div>
+            ${this.editId === m.id ? '' : `<button class="ing" data-a="editIng" data-id="${m.id}">${m.desc ? '🧾 ' + esc(m.desc) + ' <b>✏️</b>' : '<b>＋ Zutaten</b>'}</button>`}
+            ${this.editId === m.id ? `<div class="row" style="margin-top:8px;gap:6px"><input class="in" id="e-desc" maxlength="140" value="${esc(m.desc || '')}" placeholder="Vodka, Orangensaft" style="flex:1"><button class="btn sm pri" data-a="saveIng" data-id="${m.id}">OK</button></div>` : ''}</div>
           <div class="pr">${this.S.free ? `<s class="muted" style="font-weight:500">${eur(m.price)}</s>` : eur(m.price)}</div>
           <button class="tgl ${m.soldOut ? '' : 'on'}" title="Verfügbar" data-a="soldout" data-id="${m.id}"></button>
           <button class="btn sm danger" data-a="del" data-id="${m.id}">${this.confirm === m.id ? 'Löschen?' : '🗑'}</button>
@@ -927,6 +950,8 @@ const Bar = {
         this.S.menu.push({ id: 'd-' + uid(6), cat, emoji: this.newEmoji, name, price: Math.round(price * 100) / 100, desc, soldOut: false });
         this.save(); this.broadcastInfo(); this.formOpen = false; this.renderBody(); toast(`${this.newEmoji} ${name} hinzugefügt`); break;
       }
+      case 'editIng': this.editId = this.editId === ds.id ? null : ds.id; this.renderBody(); if (this.editId) setTimeout(() => document.getElementById('e-desc')?.focus(), 50); break;
+      case 'saveIng': { const m = this.S.menu.find(x => x.id === ds.id); if (m) { m.desc = (document.getElementById('e-desc')?.value || '').trim().slice(0, 140); this.editId = null; this.save(); this.broadcastInfo(); this.renderBody(); toast('🧾 Zutaten gespeichert'); } break; }
       case 'soldout': { const m = this.S.menu.find(x => x.id === ds.id); if (m) { m.soldOut = !m.soldOut; this.save(); this.broadcastInfo(); this.renderBody(); } break; }
       case 'del':
         if (this.confirm === ds.id) { const m = this.S.menu.find(x => x.id === ds.id); this.S.menu = this.S.menu.filter(x => x.id !== ds.id); this.confirm = null; this.save(); this.broadcastInfo(); this.renderBody(); toast(`${m ? m.name : 'Getränk'} gelöscht`); }
@@ -975,7 +1000,7 @@ const Bar = {
         try {
           const j = JSON.parse(r.result);
           if (!j || j.app !== 'barkeeper' || !j.data || !Array.isArray(j.data.menu)) throw 0;
-          j.data.menu = j.data.menu.filter(m => m && m.name).map(m => ({ id: String(m.id || 'd-' + uid(6)), cat: String(m.cat || 'Sonstiges'), emoji: String(m.emoji || '🍹'), name: String(m.name).slice(0, 40), price: Math.max(0, +m.price || 0), desc: String(m.desc || '').slice(0, 70), soldOut: !!m.soldOut }));
+          j.data.menu = j.data.menu.filter(m => m && m.name).map(m => ({ id: String(m.id || 'd-' + uid(6)), cat: String(m.cat || 'Sonstiges'), emoji: String(m.emoji || '🍹'), name: String(m.name).slice(0, 40), price: Math.max(0, +m.price || 0), desc: String(m.desc || '').slice(0, 140), soldOut: !!m.soldOut }));
           this.importData = j; this.renderBody();
         } catch { toast('⚠️ Das ist keine gültige Backup-Datei'); }
       };
@@ -998,6 +1023,7 @@ const Guest = {
     this.broker = Math.min(BROKERS.length - 1, Math.max(0, parseInt(new URLSearchParams(location.hash.slice(1)).get('b')) || 0));
     this.G = store.get('bk_guest_' + this.barId, null) || { name: '', guestId: 'g-' + uid(12), orders: {} };
     this.info = store.get('bk_info_' + this.barId, null);
+    if (this.info) fillRecipes(this.info.menu);
     this.reviews = store.get('bk_rev_' + this.barId, {}) || {};
     if (!this.G.rated) this.G.rated = {};
     this.keysReady = this.ensureKeys();
@@ -1062,6 +1088,7 @@ const Guest = {
     if (d.t === 'menu') {
       const oldPk = this.info && this.info.pk;
       this.info = { barName: d.barName, open: d.open, happy: d.happy, free: !!d.free, rank: d.rank || null, pk: d.pk || null, menu: d.menu || [] };
+      fillRecipes(this.info.menu);
       if (d.pk && d.pk !== oldPk) { this._bk = null; setTimeout(() => { this.hello(); this.resend(); }, 0); }
       store.set('bk_info_' + this.barId, this.info);
       for (const id of Object.keys(this.cart)) { const m = this.info.menu.find(x => x.id === id); if (!m || m.soldOut) delete this.cart[id]; }
