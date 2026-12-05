@@ -6,6 +6,11 @@
 <meta name="theme-color" content="#0a0612">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Barkeeper">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Barkeeper</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -274,6 +279,7 @@ nav.bot button.on .ic{filter:none;transform:translateY(-1px) scale(1.1)}
 .qpos{display:flex;align-items:center;gap:14px;margin-top:12px;padding:12px 14px;border-radius:16px;background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.35)}
 .qpos .qn{min-width:54px;height:54px;padding:0 8px;border-radius:16px;background:var(--grad);display:grid;place-items:center;font-size:26px;font-weight:800;box-shadow:0 8px 24px rgba(139,92,246,.35)}
 .lock{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut)}
+.installbox{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
 .xbtn{position:absolute;top:12px;right:14px;width:36px;height:36px;border-radius:50%;background:var(--card2);border:1px solid var(--line);font-size:15px;font-weight:700;z-index:3}
 </style>
 </head>
@@ -333,6 +339,26 @@ function confetti() {
   for (let i = 0; i < 36; i++) { const e = document.createElement('i'); e.textContent = em[i % em.length]; e.style.left = Math.random() * 100 + 'vw'; e.style.animationDuration = 2 + Math.random() * 2.5 + 's'; e.style.animationDelay = Math.random() * .8 + 's'; box.appendChild(e); }
   document.body.appendChild(box); setTimeout(() => box.remove(), 5500);
 }
+/* App installieren (PWA) */
+let deferredInstall = null;
+const isStandalone = () => { try { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch { return false; } };
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function installBtn(big) {
+  if (isStandalone()) return '';
+  if (deferredInstall) return `<button class="btn ${big ? 'pri' : ''}" data-a="install">📲 App installieren</button>`;
+  if (isIOS) return `<div class="hint">📲 <b>App installieren:</b> in Safari unten auf „Teilen“ ⬆️ und dann „Zum Home-Bildschirm“ tippen.</div>`;
+  return `<div class="hint">📲 <b>App installieren:</b> im Browser-Menü ⋮ auf „App installieren“ oder „Zum Startbildschirm hinzufügen“ tippen.</div>`;
+}
+async function doInstall() {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  try { const r = await deferredInstall.userChoice; if (r && r.outcome === 'accepted') toast('📲 App wird installiert …'); } catch {}
+  deferredInstall = null; safeRender(() => App.render());
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; if (typeof App !== 'undefined') safeRender(() => App.render()); });
+window.addEventListener('appinstalled', () => { deferredInstall = null; toast('✅ App installiert – du findest sie auf dem Startbildschirm'); });
+if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+
 /* Re-render nicht während getippt wird */
 let pendingRender = null;
 function safeRender(fn) {
@@ -635,6 +661,7 @@ const Bar = {
         <div class="pill" style="margin-top:4px">🏷️ ${esc(this.S.barName)}</div>
         <button class="btn pri lg" data-a="start" style="margin-top:10px">🚀 Bar öffnen</button>
         <div class="hint">Tipp: Lass dieses Gerät während des Abends offen.</div>
+        <div class="installbox" style="margin-top:6px">${installBtn()}</div>
       </div>`;
       return;
     }
@@ -801,6 +828,7 @@ const Bar = {
   },
   v_settings() {
     return `<div class="h2">Optionen</div>
+      ${isStandalone() ? '' : `<div class="card installbox" style="margin-bottom:14px"><div style="font-weight:700">📲 Als App aufs Handy</div><div class="hint" style="margin:0">Eigenes Symbol auf dem Startbildschirm, Vollbild ohne Browserleiste.</div>${installBtn(true)}</div>`}
       <div class="card">
         <label class="lb">Name der Bar</label>
         <input class="in" id="s-name" maxlength="32" value="${esc(this.S.barName)}" data-c="barName">
@@ -956,6 +984,7 @@ const Guest = {
 
   init(barId) {
     this.barId = barId.replace(/[^a-z0-9-]/gi, '').slice(0, 40);
+    try { localStorage.setItem('bk_lastbar', location.hash.slice(1)); } catch {}
     this.broker = Math.min(BROKERS.length - 1, Math.max(0, parseInt(new URLSearchParams(location.hash.slice(1)).get('b')) || 0));
     this.G = store.get('bk_guest_' + this.barId, null) || { name: '', guestId: 'g-' + uid(12), orders: {} };
     this.info = store.get('bk_info_' + this.barId, null);
@@ -1108,6 +1137,7 @@ const Guest = {
         <button class="btn pri lg block" type="submit">Los geht's 🚀</button>
       </form>
       <div class="lock">🔒 Deine Bestellungen sieht nur die Bar – kein anderer Gast.</div>
+      <div class="installbox" style="max-width:340px">${installBtn()}</div>
     </div>`;
   },
   menuView() {
@@ -1132,7 +1162,7 @@ const Guest = {
       ${podiumHtml(rk.top3, x => byName(x.n) ? `data-a="drinkInfo" data-id="${byName(x.n)}"` : '')}
       <div class="cat-h">🔥 Am beliebtesten</div>
       <div class="ranks">${pops.map(([ic, l, li]) => `<div class="rcard mini" ${li && li[0] && byName(li[0].n) ? `data-a="drinkInfo" data-id="${byName(li[0].n)}" style="cursor:pointer"` : ''}><div class="k">${ic} ${l}</div>${li && li[0] ? `<div class="pe">${esc(li[0].e || '🍹')}</div><div class="nm">${esc(li[0].n)}</div><div class="q">${li[0].q}× bestellt</div>` : '<div class="q" style="margin-top:10px">–</div>'}</div>`).join('')}</div>` : '';
-    return `<div class="chips">${cats.map(c => `<button class="chip ${this.cat === c ? 'on' : ''}" data-a="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>${hl}${body}`;
+    return `<div class="chips">${cats.map(c => `<button class="chip ${this.cat === c ? 'on' : ''}" data-a="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>${hl}${body}${isStandalone() ? '' : `<div class="installbox" style="margin-top:26px">${installBtn()}</div>`}`;
   },
   ordersView() {
     const list = Object.values(this.G.orders).sort((a, b) => b.ts - a.ts);
@@ -1257,9 +1287,11 @@ const Guest = {
 };
 
 /* ---------- Start ---------- */
+// Installierte Gast-App: ohne QR-Link wieder zur zuletzt besuchten Bar
+try { if (!location.hash && isStandalone() && !localStorage.getItem('bk_bar') && localStorage.getItem('bk_lastbar')) location.hash = localStorage.getItem('bk_lastbar'); } catch {}
 const hashBar = new URLSearchParams(location.hash.slice(1)).get('bar');
 const App = hashBar ? Guest : Bar;
-document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || el.disabled) return; if (el.tagName === 'A') return; e.preventDefault(); App.act(el.dataset.a, el.dataset, el); });
+document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || el.disabled) return; if (el.tagName === 'A') return; e.preventDefault(); if (el.dataset.a === 'install') { doInstall(); return; } App.act(el.dataset.a, el.dataset, el); });
 document.addEventListener('change', e => { const el = e.target.closest('[data-c]'); if (el && App.change) App.change(el.dataset.c, el); });
 document.addEventListener('submit', e => { const f = e.target.closest('[data-f]'); if (!f) return; e.preventDefault(); App.submit && App.submit(f.dataset.f); });
 document.addEventListener('input', e => { if (App.input) App.input(e.target); });
