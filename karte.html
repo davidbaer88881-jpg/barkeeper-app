@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a0612">
+<title>Neue Getränkekarte</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:Outfit,system-ui,sans-serif;color:#f6f1fb;background:radial-gradient(60vmax 60vmax at 110% -10%,rgba(139,92,246,.3),transparent 60%),radial-gradient(50vmax 50vmax at -20% 40%,rgba(255,61,154,.2),transparent 60%),#0a0612;padding:22px 16px 40px}
+.box{max-width:560px;margin:0 auto}
+h1{font-size:28px;margin:6px 0 4px;letter-spacing:-.02em}
+.muted{color:#a99cbc}
+.cat{font-size:12.5px;letter-spacing:.12em;text-transform:uppercase;color:#a99cbc;font-weight:800;margin:22px 4px 8px}
+.it{display:flex;gap:12px;align-items:center;padding:11px 12px;border-radius:16px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.1);margin-bottom:7px}
+.em{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;font-size:24px;background:linear-gradient(135deg,rgba(255,61,154,.2),rgba(139,92,246,.2));flex:none}
+.nm{font-weight:700}
+.ds{font-size:13px;color:#a99cbc}
+.card{margin-top:22px;padding:16px;border-radius:18px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.1)}
+label{display:flex;gap:12px;align-items:center;font-weight:600}
+input[type=checkbox]{width:22px;height:22px;accent-color:#ff3d9a}
+button{width:100%;margin-top:16px;padding:17px;border:0;border-radius:18px;font:inherit;font-size:18px;font-weight:800;color:#fff;background:linear-gradient(135deg,#ff3d9a,#8b5cf6 55%,#22d3ee);box-shadow:0 10px 30px rgba(255,61,154,.35);cursor:pointer}
+.warn{margin-top:14px;padding:12px 14px;border-radius:14px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);color:#fde68a;font-size:14px}
+.ok{margin-top:14px;padding:12px 14px;border-radius:14px;background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.4);color:#a7f3d0;font-weight:700}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>🍹 Neue Getränkekarte</h1>
+  <div class="muted">Öffne diese Seite auf dem <b>Barkeeper-Handy</b> und tippe unten auf „Karte übernehmen“.</div>
+  <div id="list"></div>
+  <div class="card">
+    <label><input type="checkbox" id="free" checked> 🎁 Alles kostenlos (Preise ausblenden)</label>
+    <div class="muted" style="font-size:13px;margin-top:6px">Für diese Karte sind keine Preise hinterlegt.</div>
+  </div>
+  <button id="go">✅ Karte übernehmen</button>
+  <div class="warn">Die alte Getränkekarte wird ersetzt. Bestellungen, Statistiken, Bewertungen, Team und Einstellungen bleiben erhalten.<br>Ist die Barkeeper-App noch in einem anderen Tab offen, schließ diesen Tab danach.</div>
+  <div id="msg"></div>
+</div>
+<script>
+"use strict";
+const MENU = [
+  ['Ohne Alkohol', '🌅', 'Halt’s Maul Reinhardt', 'Virgin Sunrise: Orangensaft, Grenadine'],
+  ['Ohne Alkohol', '🌿', 'Tim Gioh', 'Virgin Mojito: Limette, frische Minze, brauner Zucker, Sprudelwasser'],
+  ['Ohne Alkohol', '🍹', 'Micha war’s', 'Florida: Orangen-, Ananas-, Grapefruit-, Zitronensaft, Grenadine'],
+  ['Ohne Alkohol', '🥥', 'Coconut by Feli', 'Coconut Kiss: Ananassaft, Sahne, Kokosnuss'],
+  ['Mit Alkohol', '👟', 'Nike Bike Skibedi Van Dike', 'Vodka O: Vodka, Orangensaft'],
+  ['Mit Alkohol', '🔥', 'sexuelle Handlung', 'Vodka, Sprite'],
+  ['Mit Alkohol', '🍒', 'Frau Kirsch', 'Kirschlikör, Fanta'],
+  ['Mit Alkohol', '🪢', 'Reinhardts rope', 'Vodka, Cola'],
+  ['Mit Alkohol', '💛', 'Christian Lindner', 'Kirschlikör, Sprite'],
+  ['Mit Alkohol', '🪵', 'Urs Holzmeister', 'Kirschlikör, Cola'],
+  ['Mit Alkohol', '📝', 'Muttizettel', 'Mojito: weißer Rum, Limette, brauner Zucker, frische Minze'],
+  ['Mit Alkohol', '🫐', 'Leben ist scheiße aber yolo', 'Wildberry Lillet: Lillet Blanc, Wild-Berry-Limo, gefrorene Beeren'],
+  ['Softdrinks', '🍊', 'Fanta', ''],
+  ['Softdrinks', '🥤', 'Cola', ''],
+  ['Softdrinks', '🍋', 'Sprite', ''],
+  ['Softdrinks', '💧', 'Wasser', ''],
+  ['Softdrinks', '🖤', 'Cola Zero', '']
+];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => { const a = 'abcdefghijkmnpqrstuvwxyz23456789'; let s = ''; for (const x of crypto.getRandomValues(new Uint8Array(6))) s += a[x % a.length]; return s; };
+
+let html = '', last = '';
+for (const [cat, emoji, name, desc] of MENU) {
+  if (cat !== last) { html += `<div class="cat">${esc(cat)}</div>`; last = cat; }
+  html += `<div class="it"><div class="em">${emoji}</div><div><div class="nm">${esc(name)}</div>${desc ? `<div class="ds">${esc(desc)}</div>` : ''}</div></div>`;
+}
+document.getElementById('list').innerHTML = html;
+
+document.getElementById('go').addEventListener('click', () => {
+  const msg = document.getElementById('msg');
+  try {
+    let S = null;
+    try { S = JSON.parse(localStorage.getItem('bk_bar') || 'null'); } catch {}
+    if (!S || typeof S !== 'object' || !Array.isArray(S.orders)) {
+      S = { barName: 'Neon Bar', peerId: null, open: true, happy: 0, free: false, counter: { day: '', n: 0 }, orders: [] };
+    }
+    S.menu = MENU.map(([cat, emoji, name, desc]) => ({ id: 'd-' + uid(), cat, emoji, name, price: 0, desc, soldOut: false }));
+    if (document.getElementById('free').checked) S.free = true;
+    localStorage.setItem('bk_bar', JSON.stringify(S));
+    msg.innerHTML = '<div class="ok">✅ Neue Karte gespeichert! Die Barkeeper-App öffnet sich gleich …</div>';
+    setTimeout(() => { location.href = './'; }, 1200);
+  } catch (e) {
+    msg.innerHTML = '<div class="warn">⚠️ Konnte nicht speichern. Bitte im normalen Browser öffnen (nicht im privaten Modus).</div>';
+  }
+});
+</script>
+</body>
+</html>
