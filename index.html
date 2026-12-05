@@ -115,6 +115,16 @@ nav.bot button.on .ic{filter:none;transform:translateY(-1px) scale(1.1)}
 .item .ds{color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .item .ing{display:block;margin-top:4px;color:var(--mut);font-size:12.5px;line-height:1.35;background:none;border:0;padding:0;text-align:left;font:inherit;font-size:12.5px;cursor:pointer}
 .item .ing b{color:var(--acc,#a78bfa);font-weight:600}
+.nask{position:fixed;inset:0;z-index:90;display:grid;place-items:end center;background:rgba(5,2,10,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:fadein .2s}
+.nask .box{width:min(440px,100%);margin:0 auto;background:#16101f;border:1px solid var(--line);border-radius:26px 26px 0 0;padding:26px 22px calc(22px + env(safe-area-inset-bottom));text-align:center;animation:pop .35s cubic-bezier(.2,1.4,.4,1)}
+@media(min-width:600px){.nask{place-items:center}.nask .box{border-radius:26px}}
+.nask .bell{font-size:52px;line-height:1;margin-bottom:10px;display:inline-block;animation:ring 1.6s ease-in-out infinite}
+@keyframes ring{0%,60%,100%{transform:rotate(0)}10%,30%{transform:rotate(-14deg)}20%,40%{transform:rotate(14deg)}}
+@keyframes fadein{from{opacity:0}}
+.nask h3{margin:0 0 6px;font-size:22px;letter-spacing:-.02em}
+.nask p{margin:0 0 18px;color:var(--mut);font-size:14.5px;line-height:1.45}
+.nask .btn{width:100%;margin-top:8px}
+.nstat{display:flex;align-items:center;gap:10px}
 .item .pr{font-weight:700;white-space:nowrap}
 .item.so .em,.item.so .nm,.item.so .pr{opacity:.4}
 .flex1{flex:1;min-width:0}
@@ -326,6 +336,55 @@ const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch {} 
 let wakeLock = null;
 async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch {} }
 let baseTitle = document.title, flashT = null;
+/* ---------- Benachrichtigungen (auch wenn die App im Hintergrund ist) ---------- */
+const canNotify = () => 'Notification' in window && window.isSecureContext;
+const notifState = () => !canNotify() ? (isIOS && !isStandalone() ? 'ios' : 'none') : Notification.permission;
+async function notify(title, body, opts = {}) {
+  try {
+    if (!canNotify() || Notification.permission !== 'granted') return;
+    if (!document.hidden && document.hasFocus() && !opts.always) return;   // App ist offen und sichtbar → Ton + Anzeige reichen
+    const o = { body, icon: './icon-192.png', badge: './icon-192.png', tag: opts.tag || 'bk', renotify: true, vibrate: opts.vibrate || [200, 80, 200], requireInteraction: !!opts.sticky, data: { url: location.href } };
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    if (reg) await reg.showNotification(title, o); else new Notification(title, o);
+  } catch {}
+}
+async function enableNotif() {
+  if (!canNotify()) return 'none';
+  let r = Notification.permission;
+  if (r === 'default') { try { r = await Notification.requestPermission(); } catch { r = Notification.permission; } }
+  if (r === 'granted') { notify('🔔 Benachrichtigungen sind an', 'So sieht es aus, wenn sich etwas tut.', { always: true, tag: 'bk-test' }); }
+  return r;
+}
+/* Abfrage beim Start: role = 'bar' | 'guest' */
+function askNotif(role) {
+  const st = notifState(), key = 'bk_nask_' + role;
+  if (document.querySelector('.nask')) return;
+  if (st === 'granted' || st === 'denied' || st === 'none') return;
+  try { if (sessionStorage.getItem(key)) return; } catch {}
+  const txt = role === 'bar'
+    ? ['Nichts mehr verpassen', 'Lass dich benachrichtigen, sobald eine <b>neue Bestellung</b> reinkommt oder ein Gast <b>storniert</b> – auch wenn du gerade in einer anderen App bist.']
+    : ['Wir sagen Bescheid!', 'Lass dich benachrichtigen, sobald <b>dein Drink fertig</b> ist – auch wenn du gerade in einer anderen App bist.'];
+  const ios = st === 'ios';
+  const el = document.createElement('div'); el.className = 'nask';
+  el.innerHTML = `<div class="box"><div class="bell">🔔</div><h3>${txt[0]}</h3><p>${txt[1]}${ios ? '<br><br>Auf dem iPhone geht das nur mit der <b>installierten App</b>: unten auf <b>Teilen ⬆︎</b> tippen → <b>„Zum Home-Bildschirm“</b> → App öffnen.' : ''}</p>
+    ${ios ? '' : '<button class="btn pri" data-n="on">🔔 Benachrichtigungen einschalten</button>'}<button class="btn ghost" data-n="later">${ios ? 'Verstanden' : 'Später'}</button></div>`;
+  el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-n]'); if (!b && e.target !== el) return;
+    e.stopPropagation(); e.preventDefault();
+    if (b && b.dataset.n === 'on') {
+      const r = await enableNotif();
+      toast(r === 'granted' ? '🔔 Benachrichtigungen eingeschaltet' : r === 'denied' ? 'Blockiert – in den Browser-Einstellungen erlauben' : 'Nicht möglich auf diesem Gerät');
+    }
+    try { sessionStorage.setItem(key, '1'); } catch {}
+    el.remove(); try { App.render(); } catch {}
+  });
+  document.body.appendChild(el);
+}
+function notifRow() {
+  const st = notifState();
+  const lab = { granted: '✅ Eingeschaltet', denied: '🚫 Blockiert – in den Browser-/Handy-Einstellungen für diese Seite erlauben', default: 'Aus', ios: 'Auf dem iPhone erst die App installieren (Teilen → „Zum Home-Bildschirm“)', none: 'Dieses Gerät/dieser Browser unterstützt das nicht' }[st];
+  return `<div class="card" style="margin-bottom:14px"><div class="nstat"><div class="flex1"><div style="font-weight:700">🔔 Benachrichtigungen</div><div class="hint" style="margin:2px 0 0">${lab}</div></div>${st === 'default' ? '<button class="btn sm pri" data-a="notifOn">Einschalten</button>' : st === 'granted' ? '<button class="btn sm" data-a="notifTest">Testen</button>' : ''}</div></div>`;
+}
 function flashTitle(msg) {
   if (!document.hidden) return; clearInterval(flashT); let on = false;
   flashT = setInterval(() => { document.title = (on = !on) ? msg : baseTitle; }, 1000);
@@ -558,7 +617,7 @@ const Bar = {
     this.confirm = null; this.save(); this.broadcastInfo(); this.broadcastReviews(); this.renderBody();
     toast(keys.length > 1 ? '♻️ Alle Statistiken zurückgesetzt' : '↺ Statistik zurückgesetzt');
   },
-  start() { unlockAudio(); keepAwake(); this.started = true; this.connect(); this.render(); },
+  start() { unlockAudio(); keepAwake(); this.started = true; this.connect(); this.render(); setTimeout(() => askNotif('bar'), 700); },
 
   /* --- Verbindung über Nachrichten-Server --- */
   topic(x) { return `bk/${this.S.peerId}/${x}`; },
@@ -646,7 +705,7 @@ const Bar = {
     this.S.orders.push(order); this.aggAdd(order, 1);
     if (this.S.orders.length > 3000) this.S.orders = this.S.orders.slice(-3000);
     this.save(); this.broadcastInfo();
-    chime('new'); buzz([200, 80, 200]); toast(`🔔 Neue Bestellung von ${order.name}`); flashTitle(`🔔 Neue Bestellung!`);
+    chime('new'); buzz([200, 80, 200]); toast(`🔔 Neue Bestellung von ${order.name}`); notify(`🔔 Neue Bestellung #${pad2(order.num)}`, `${order.name}: ${(order.items || []).map(i => `${i.qty}× ${i.name}`).join(', ')}`, { tag: 'bk-o-' + order.id }); flashTitle(`🔔 Neue Bestellung!`);
     this.broadcastOrders();
     safeRender(() => this.render());
   },
@@ -660,11 +719,11 @@ const Bar = {
       this.aggAdd(o, -1);
       Object.assign(o, { status: 'cancel', cancelBy: 'guest', cancelTs: Date.now(), alert: 'cancel', alertAck: false });
       this.save(); this.broadcastInfo(); this.broadcastOrders(); ack(true);
-      chime('cancel'); buzz([500, 150, 500, 150, 500]); toast(`❌ ${o.name} hat Bestellung #${pad2(o.num)} storniert!`); flashTitle('❌ Bestellung storniert!');
+      chime('cancel'); buzz([500, 150, 500, 150, 500]); toast(`❌ ${o.name} hat Bestellung #${pad2(o.num)} storniert!`); notify(`❌ Bestellung #${pad2(o.num)} storniert`, `${o.name} hat storniert – nicht mehr zubereiten!`, { tag: 'bk-o-' + o.id, vibrate: [500, 150, 500], sticky: true }); flashTitle('❌ Bestellung storniert!');
     } else if (o.status === 'prep') {
       if (o.alert !== 'request' || o.alertAck) {
         Object.assign(o, { alert: 'request', alertAck: false, reqTs: Date.now() }); this.save();
-        chime('cancel'); buzz([300, 100, 300]); toast(`🙋 ${o.name} möchte #${pad2(o.num)} stornieren`); flashTitle('🙋 Storno-Anfrage!');
+        chime('cancel'); buzz([300, 100, 300]); toast(`🙋 ${o.name} möchte #${pad2(o.num)} stornieren`); notify(`🙋 Storno-Anfrage #${pad2(o.num)}`, `${o.name} möchte stornieren – wird schon gemixt.`, { tag: 'bk-o-' + o.id, sticky: true }); flashTitle('🙋 Storno-Anfrage!');
       }
       ack(false, 'Dein Drink wird schon gemixt – der Barkeeper wurde informiert.'); this.sendOrders(gid);
     } else {
@@ -861,6 +920,7 @@ const Bar = {
   },
   v_settings() {
     return `<div class="h2">Optionen</div>
+      ${notifRow()}
       ${isStandalone() ? '' : `<div class="card installbox" style="margin-bottom:14px"><div style="font-weight:700">📲 Als App aufs Handy</div><div class="hint" style="margin:0">Eigenes Symbol auf dem Startbildschirm, Vollbild ohne Browserleiste.</div>${installBtn(true)}</div>`}
       <div class="card">
         <label class="lb">Name der Bar</label>
@@ -1100,7 +1160,7 @@ const Guest = {
         if (this.G.pendingCancel[o.id] && o.status === 'new') o = { ...o, status: 'cancel' };
         const old = this.G.orders[o.id];
         if (old && old.status !== 'ready' && o.status === 'ready') this.celebrate(o);
-        if (old && old.status !== 'cancel' && o.status === 'cancel') { toast('❌ Deine Bestellung wurde storniert'); buzz(300); }
+        if (old && old.status !== 'cancel' && o.status === 'cancel') { toast('❌ Deine Bestellung wurde storniert'); buzz(300); notify('❌ Bestellung storniert', `Bestellung #${pad2(o.num)} wurde storniert.`, { tag: 'bk-c-' + o.id }); }
         if (old && old.status === 'sending') { toast(`✅ Bestellung #${o.num} ist angekommen`); }
         this.G.orders[o.id] = o;
       }
@@ -1121,7 +1181,7 @@ const Guest = {
   },
   transmit(o) { this.pub({ t: 'order', order: { id: o.id, name: o.name, note: o.note, items: o.items.map(i => ({ id: i.id, qty: i.qty })) } }); },
   celebrate(o) {
-    this.ready = o; chime('ready'); buzz([400, 120, 400, 120, 700]); flashTitle('🍹 Dein Drink ist fertig!'); confetti();
+    this.ready = o; notify('🍹 Dein Drink ist fertig!', `Bestellung #${pad2(o.num)} – hol ihn dir an der Bar ab.`, { tag: 'bk-ready-' + o.id, vibrate: [400, 120, 400, 120, 700], sticky: true }); chime('ready'); buzz([400, 120, 400, 120, 700]); flashTitle('🍹 Dein Drink ist fertig!'); confetti();
   },
   cartItems() {
     if (!this.info) return [];
@@ -1204,7 +1264,9 @@ const Guest = {
   ordersView() {
     const list = Object.values(this.G.orders).sort((a, b) => b.ts - a.ts);
     if (!list.length) return `<div class="empty"><div class="big">🧾</div><div style="font-size:18px;font-weight:700;color:var(--txt)">Noch nichts bestellt</div><div>Such dir was Leckeres aus!</div><button class="btn pri sec" data-a="gview" data-v="menu">🍹 Zur Karte</button></div>`;
-    return `<div style="display:grid;gap:12px">${list.map(o => {
+    const nst = notifState(), active = list.some(o => ['sending', 'new', 'prep'].includes(o.status));
+    const nbar = active && (nst === 'default' || nst === 'ios') ? `<div class="card nstat" style="border-color:rgba(139,92,246,.5)"><div style="font-size:26px">🔔</div><div class="flex1"><div style="font-weight:700">Bescheid bekommen, wenn's fertig ist?</div><div class="hint" style="margin:2px 0 0">${nst === 'ios' ? 'Auf dem iPhone: App installieren (Teilen → „Zum Home-Bildschirm“).' : 'Auch wenn du gerade eine andere App offen hast.'}</div></div>${nst === 'default' ? '<button class="btn sm pri" data-a="notifOn">An</button>' : ''}</div>` : '';
+    return `<div style="display:grid;gap:12px">${nbar}${list.map(o => {
       const lvl = { sending: 0, new: 1, prep: 2, ready: 3, done: 3, cancel: 0 }[o.status];
       const tagc = { sending: '', new: 'new', prep: 'prep', ready: 'ready', done: '', cancel: 'cancel' }[o.status];
       const canRate = o.status === 'ready' || o.status === 'done';
@@ -1318,7 +1380,7 @@ const Guest = {
       unlockAudio();
       const v = document.getElementById('g-name').value.trim();
       if (v.length < 2) { toast('Bitte gib deinen Namen ein'); return; }
-      this.G.name = v.slice(0, 30); this.editName = false; this.save(); this.render(); keepAwake();
+      this.G.name = v.slice(0, 30); this.editName = false; this.save(); this.render(); keepAwake(); setTimeout(() => askNotif('guest'), 500);
     }
   },
   input(el) { if (el.id === 'g-note') this.note = el.value; if (el.id === 'g-rcomment' && this.rv) this.rv.comment = el.value; }
@@ -1329,7 +1391,7 @@ const Guest = {
 try { if (!location.hash && isStandalone() && !localStorage.getItem('bk_bar') && localStorage.getItem('bk_lastbar')) location.hash = localStorage.getItem('bk_lastbar'); } catch {}
 const hashBar = new URLSearchParams(location.hash.slice(1)).get('bar');
 const App = hashBar ? Guest : Bar;
-document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || el.disabled) return; if (el.tagName === 'A') return; e.preventDefault(); if (el.dataset.a === 'install') { doInstall(); return; } App.act(el.dataset.a, el.dataset, el); });
+document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || el.disabled) return; if (el.tagName === 'A') return; e.preventDefault(); if (el.dataset.a === 'install') { doInstall(); return; } if (el.dataset.a === 'notifOn') { enableNotif().then(r => { toast(r === 'granted' ? '🔔 Benachrichtigungen eingeschaltet' : r === 'denied' ? 'Blockiert – in den Einstellungen erlauben' : 'Nicht möglich'); App.render(); }); return; } if (el.dataset.a === 'notifTest') { notify('🔔 Test', 'Benachrichtigungen funktionieren.', { always: true, tag: 'bk-test' }); return; } App.act(el.dataset.a, el.dataset, el); });
 document.addEventListener('change', e => { const el = e.target.closest('[data-c]'); if (el && App.change) App.change(el.dataset.c, el); });
 document.addEventListener('submit', e => { const f = e.target.closest('[data-f]'); if (!f) return; e.preventDefault(); App.submit && App.submit(f.dataset.f); });
 document.addEventListener('input', e => { if (App.input) App.input(e.target); });

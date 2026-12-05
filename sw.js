@@ -1,5 +1,5 @@
 /* Barkeeper – Service Worker: macht die App installierbar und startet sie auch bei wackeligem Netz */
-const CACHE = 'barkeeper-v2';
+const CACHE = 'barkeeper-v3';
 const CORE = ['./', './index.html', './karte.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -28,4 +28,15 @@ self.addEventListener('fetch', e => {
       return hit || net;
     }));
   }
+});
+
+// Tipp auf eine Benachrichtigung: App nach vorne holen (oder öffnen)
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || './';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    const c = cs.find(x => x.url.split('#')[0] === url.split('#')[0]) || cs[0];
+    if (c) return c.focus().catch(() => self.clients.openWindow(url));
+    return self.clients.openWindow(url);
+  }));
 });
