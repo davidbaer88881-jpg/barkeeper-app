@@ -291,6 +291,7 @@ nav.bot button.on .ic{filter:none;transform:translateY(-1px) scale(1.1)}
 .qpos{display:flex;align-items:center;gap:14px;margin-top:12px;padding:12px 14px;border-radius:16px;background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.35)}
 .qpos .qn{min-width:54px;height:54px;padding:0 8px;border-radius:16px;background:var(--grad);display:grid;place-items:center;font-size:26px;font-weight:800;box-shadow:0 8px 24px rgba(139,92,246,.35)}
 .lock{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut)}
+.about{margin:10px 0 6px;padding:14px 16px;border-radius:16px;background:linear-gradient(135deg,rgba(255,61,154,.14),rgba(139,92,246,.16));border:1px solid rgba(139,92,246,.35);font-size:16px;font-weight:600;line-height:1.4}
 .zut{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}
 .zut span{padding:9px 13px;border-radius:13px;background:rgba(255,255,255,.07);border:1px solid var(--line);font-weight:600;font-size:15px}
 .zbase{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:99px;background:rgba(139,92,246,.18);color:#c4b5fd;font-size:12.5px;font-weight:700}
@@ -468,20 +469,55 @@ function ingr(desc) {
 }
 /* Eingebaute Rezepte: greifen, wenn ein Getränk dieses Namens keine Zutaten eingetragen hat */
 const RECIPES = {
-  'halts maul reinhardt': 'Virgin Sunrise: Orangensaft, Grenadine',
-  'tim gioh': 'Virgin Mojito: Limette, frische Minze, brauner Zucker, Sprudelwasser',
-  'micha wars': 'Florida: Orangensaft, Ananassaft, Grapefruitsaft, Zitronensaft, Grenadine',
+  'virgin sunrise': 'Orangensaft, Grenadine',
+  'virgin mojito': 'Limette, frische Minze, brauner Zucker, Sprudelwasser',
+  'florida': 'Orangensaft, Ananassaft, Grapefruitsaft, Zitronensaft, Grenadine',
   'coconut by feli': 'Coconut Kiss: Ananassaft, Sahne, Kokosnuss',
   'nike bike skibedi van dike': 'Vodka O: Vodka, Orangensaft',
-  'sexuelle handlung': 'Vodka, Sprite',
-  'frau kirsch': 'Kirschlikör, Fanta',
-  'reinhardts rope': 'Vodka, Cola',
-  'christian lindner': 'Kirschlikör, Sprite',
-  'urs holzmeister': 'Kirschlikör, Cola',
-  'muttizettel': 'Mojito: weißer Rum, Limette, brauner Zucker, frische Minze',
-  'leben ist scheisse aber yolo': 'Wildberry Lillet: Lillet Blanc, Wild-Berry-Limo, gefrorene Beeren',
-  'leben ist scheise aber yolo': 'Wildberry Lillet: Lillet Blanc, Wild-Berry-Limo, gefrorene Beeren'
+  'crystal kiss': 'Vodka, Sprite',
+  'sunset kiss': 'Kirschlikör, Fanta',
+  'midnight affair': 'Vodka, Cola',
+  'cherry blossom': 'Kirschlikör, Sprite',
+  'cherry noir': 'Kirschlikör, Cola',
+  'mojito': 'weißer Rum, Limette, brauner Zucker, frische Minze',
+  'wildberry lillet': 'Lillet Blanc, Wild-Berry-Limo, gefrorene Beeren'
 };
+/* Umbenennung der Karte (Dez. 2026): alter Name → [neuer Name, Emoji] – Zutaten kommen aus RECIPES */
+const RENAMES = {
+  'halts maul reinhardt': ['Virgin Sunrise', '🌅'], 'tim gioh': ['Virgin Mojito', '🌿'], 'micha wars': ['Florida', '🍹'],
+  'sexuelle handlung': ['Crystal Kiss', '🧊'], 'frau kirsch': ['Sunset Kiss', '🌇'], 'reinhardts rope': ['Midnight Affair', '🌙'], 'reinhards rope': ['Midnight Affair', '🌙'],
+  'christian lindner': ['Cherry Blossom', '🌸'], 'urs holzmeister': ['Cherry Noir', '🍒'], 'muttizettel': ['Mojito', '🍃'],
+  'leben ist scheisse aber yolo': ['Wildberry Lillet', '🫐'], 'leben ist scheise aber yolo': ['Wildberry Lillet', '🫐']
+};
+const SPECIALS = [
+  [false, '🍀', 'Lucky Charm', 'Überrasch mich mit einem alkoholfreien Cocktail oder Getränk'],
+  [true, '🥃', 'Little Trouble', 'Klopfer oder Shot nach Wahl – beeil dich, die Klopfer sind begrenzt!'],
+  [true, '💎', 'Hidden Treasure', 'Überrasch mich mit einem alkoholhaltigen Cocktail oder einer Mische'],
+  [true, '🌠', 'Make a Wish', 'Eine Mische nach Wahl']
+];
+function migrateMenu2(S) {
+  if ((S.menuV || 0) >= 2) return false;
+  S.menuV = 2; let hit = 0;
+  const nm = {};
+  for (const m of S.menu || []) { const r = RENAMES[normName(m.name)]; if (r) { nm[m.name] = r; m.name = r[0]; m.emoji = r[1]; m.desc = RECIPES[normName(r[0])] || m.desc; hit++; } }
+  if (!hit) return true;
+  // Statistik & Ranglisten mitnehmen (sind nach Namen gezählt)
+  (S.orders || []).forEach(o => (o.items || []).forEach(i => { const r = nm[i.name] || RENAMES[normName(i.name)]; if (r) { i.name = r[0]; i.emoji = r[1]; } }));
+  for (const k of ['top3', 'alltime']) { const g = (S.agg || {})[k]; if (!g) continue; for (const old of Object.keys(g)) { const r = nm[old] || RENAMES[normName(old)]; if (!r) continue; const t = g[r[0]] || (g[r[0]] = { e: r[1], q: 0 }); t.q += g[old].q; t.e = r[1]; delete g[old]; } }
+  const catOf = (n, d) => (S.menu.find(x => x.name === n) || {}).cat || d;
+  const cAlc = catOf('Mojito', 'Mit Alkohol'), cFree = catOf('Virgin Mojito', 'Ohne Alkohol');
+  for (const [alc, emoji, name, about] of SPECIALS) {
+    if (S.menu.some(x => normName(x.name) === normName(name))) continue;
+    const cat = alc ? cAlc : cFree, it = { id: 'd-' + Math.random().toString(36).slice(2, 9), cat, emoji, name, price: 0, desc: '', about, soldOut: false };
+    let at = -1; S.menu.forEach((x, i) => { if (x.cat === cat) at = i; });
+    S.menu.splice(at >= 0 ? at + 1 : S.menu.length, 0, it);
+  }
+  if (!S.menu.some(x => normName(x.name) === 'sprudelwasser')) {
+    const wi = S.menu.findIndex(x => normName(x.name) === 'wasser'), w = S.menu[wi];
+    S.menu.splice(wi >= 0 ? wi + 1 : S.menu.length, 0, { id: 'd-' + Math.random().toString(36).slice(2, 9), cat: w ? w.cat : 'Softdrinks', emoji: '🫧', name: 'Sprudelwasser', price: 0, desc: '', about: '', soldOut: false });
+  }
+  return true;
+}
 const normName = n => String(n || '').toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
 function fillRecipes(menu) { let ch = false; (menu || []).forEach(m => { if (m && !String(m.desc || '').trim()) { const r = RECIPES[normName(m.name)]; if (r) { m.desc = r; ch = true; } } }); return ch; }
 const STATUS = { sending:'Wird gesendet…', new:'Eingegangen', prep:'Wird gemixt', ready:'Fertig – abholen!', done:'Abgeholt', cancel:'Storniert' };
@@ -535,7 +571,7 @@ const Bar = {
     if (typeof S.showStaff !== 'boolean') S.showStaff = true;
     if (!S.agg || typeof S.agg !== 'object') { S.agg = { top3: {}, alltime: {} }; (S.orders || []).filter(o => o.status !== 'cancel').forEach(o => this.aggAdd(o, 1)); }
     S.agg.top3 = S.agg.top3 || {}; S.agg.alltime = S.agg.alltime || {};
-    fillRecipes(S.menu);
+    migrateMenu2(S); fillRecipes(S.menu);
     this.save();
   },
   async ensureKeys() {
@@ -665,7 +701,7 @@ const Bar = {
   },
   publicInfo() {
     return { t: 'menu', barName: this.S.barName, open: this.S.open, happy: this.S.free ? 0 : this.S.happy, free: !!this.S.free, rank: this.rankings(), pk: this.S.keys ? this.S.keys.pub : null,
-      menu: this.S.menu.map(({id, cat, emoji, name, price, desc, soldOut}) => ({id, cat, emoji, name, price, desc, soldOut})) };
+      menu: this.S.menu.map(({id, cat, emoji, name, price, desc, about, soldOut}) => ({id, cat, emoji, name, price, desc, about: about || '', soldOut})) };
   },
   pub(sub, obj, retain) { try { if (this.client && this.client.connected) this.client.publish(this.topic(sub), JSON.stringify(obj), { qos: 1, retain: !!retain }); } catch {} },
   broadcastInfo() { this.pub('menu', this.publicInfo(), true); },
@@ -806,7 +842,7 @@ const Bar = {
     const sub = o.status === 'ready' ? `fertig ${ago(o.readyTs)}` : `${ago(o.ts)} · ${hhmm(o.ts)}`;
     return `<div class="order st-${o.status}">
       <div class="o-top"><div class="o-num">#${String(o.num).padStart(2, '0')}</div><div class="flex1"><div class="o-name">${esc(o.name)}</div><div class="o-time">${sub}</div></div><span class="tag ${o.status}">${tag}</span></div>
-      <ul class="o-items">${o.items.map(i => { const m = this.S.menu.find(x => x.id === i.id) || this.S.menu.find(x => x.name === i.name), z = m ? ingr(m.desc).list : []; return `<li><span class="q">${i.qty}×</span><span>${esc(i.emoji || '')} ${esc(i.name)}${z.length && o.status !== 'done' && o.status !== 'cancel' ? `<div class="o-ing">${esc(z.join(' · '))}</div>` : ''}</span></li>`; }).join('')}</ul>
+      <ul class="o-items">${o.items.map(i => { const m = this.S.menu.find(x => x.id === i.id) || this.S.menu.find(x => x.name === i.name), z = m ? ingr(m.desc).list : [], zt = z.length ? z.join(' · ') : (m && m.about ? '✨ ' + m.about : ''); return `<li><span class="q">${i.qty}×</span><span>${esc(i.emoji || '')} ${esc(i.name)}${zt && o.status !== 'done' && o.status !== 'cancel' ? `<div class="o-ing">${esc(zt)}</div>` : ''}</span></li>`; }).join('')}</ul>
       ${o.note ? `<div class="o-note">📝 ${esc(o.note)}</div>` : ''}
       ${o.status === 'cancel' && o.cancelBy === 'guest' ? `<div class="o-cx">❌ Vom Gast storniert${o.cancelTs ? ' um ' + hhmm(o.cancelTs) : ''}</div>` : ''}
       ${o.alert === 'request' && !o.alertAck ? '<div class="o-warn">🙋 Gast möchte stornieren</div>' : ''}
@@ -832,7 +868,8 @@ const Bar = {
         <div class="item ${m.soldOut ? 'so' : ''}">
           <div class="em">${esc(m.emoji)}</div>
           <div class="flex1"><div class="nm">${esc(m.name)}</div><div class="ds">${rsx[m.id] ? `<span class="stars">★</span> <b>${rsx[m.id].avg.toFixed(1)}</b> (${rsx[m.id].n}) · ` : ''}${m.soldOut ? '🚫 Ausverkauft' : ''}</div>
-            ${this.editId === m.id ? '' : `<button class="ing" data-a="editIng" data-id="${m.id}">${m.desc ? '🧾 ' + esc(m.desc) + ' <b>✏️</b>' : '<b>＋ Zutaten</b>'}</button>`}
+            ${m.about ? `<div class="ds" style="white-space:normal">✨ ${esc(m.about)}</div>` : ''}
+            ${this.editId === m.id ? '' : `<button class="ing" data-a="editIng" data-id="${m.id}">${m.desc ? '🧾 ' + esc(m.desc) + ' <b>✏️</b>' : m.about ? '' : '<b>＋ Zutaten</b>'}</button>`}
             ${this.editId === m.id ? `<div class="row" style="margin-top:8px;gap:6px"><input class="in" id="e-desc" maxlength="140" value="${esc(m.desc || '')}" placeholder="Vodka, Orangensaft" style="flex:1"><button class="btn sm pri" data-a="saveIng" data-id="${m.id}">OK</button></div>` : ''}</div>
           <div class="pr">${this.S.free ? `<s class="muted" style="font-weight:500">${eur(m.price)}</s>` : eur(m.price)}</div>
           <button class="tgl ${m.soldOut ? '' : 'on'}" title="Verfügbar" data-a="soldout" data-id="${m.id}"></button>
@@ -1060,7 +1097,7 @@ const Bar = {
         try {
           const j = JSON.parse(r.result);
           if (!j || j.app !== 'barkeeper' || !j.data || !Array.isArray(j.data.menu)) throw 0;
-          j.data.menu = j.data.menu.filter(m => m && m.name).map(m => ({ id: String(m.id || 'd-' + uid(6)), cat: String(m.cat || 'Sonstiges'), emoji: String(m.emoji || '🍹'), name: String(m.name).slice(0, 40), price: Math.max(0, +m.price || 0), desc: String(m.desc || '').slice(0, 140), soldOut: !!m.soldOut }));
+          j.data.menu = j.data.menu.filter(m => m && m.name).map(m => ({ id: String(m.id || 'd-' + uid(6)), cat: String(m.cat || 'Sonstiges'), emoji: String(m.emoji || '🍹'), name: String(m.name).slice(0, 40), price: Math.max(0, +m.price || 0), desc: String(m.desc || '').slice(0, 140), about: String(m.about || '').slice(0, 160), soldOut: !!m.soldOut }));
           this.importData = j; this.renderBody();
         } catch { toast('⚠️ Das ist keine gültige Backup-Datei'); }
       };
@@ -1247,7 +1284,7 @@ const Guest = {
       const q = this.cart[m.id] || 0, p = discounted(m.price, I.happy), rv = this.reviews[m.id], tp = top.indexOf(m.name);
       return `<div class="drink ${q ? 'has' : ''} ${m.soldOut ? 'so' : ''}">
         <div class="em tap" data-a="drinkInfo" data-id="${m.id}">${esc(m.emoji)}</div>
-        <div class="flex1 tap" data-a="drinkInfo" data-id="${m.id}"><div class="nm">${esc(m.name)}${m.desc ? '<span class="ii">i</span>' : ''}${tp >= 0 ? `<span class="bs">${MEDALS[tp]} Top ${tp + 1}</span>` : ''}</div>${m.desc ? `<div class="ds">${esc(m.desc)}</div>` : ''}${rv ? `<div class="rt"><span class="stars">${starStr(rv.avg)}</span> <b>${rv.avg.toFixed(1)}</b> <span class="muted">(${rv.n})</span></div>` : ''}${I.free ? '' : `<div class="pr">${I.happy ? `<s>${eur(m.price)}</s>` : ''}${eur(p)}</div>`}</div>
+        <div class="flex1 tap" data-a="drinkInfo" data-id="${m.id}"><div class="nm">${esc(m.name)}${m.desc || m.about ? '<span class="ii">i</span>' : ''}${tp >= 0 ? `<span class="bs">${MEDALS[tp]} Top ${tp + 1}</span>` : ''}</div>${m.desc ? `<div class="ds">${esc(m.desc)}</div>` : m.about ? `<div class="ds">✨ ${esc(m.about)}</div>` : ''}${rv ? `<div class="rt"><span class="stars">${starStr(rv.avg)}</span> <b>${rv.avg.toFixed(1)}</b> <span class="muted">(${rv.n})</span></div>` : ''}${I.free ? '' : `<div class="pr">${I.happy ? `<s>${eur(m.price)}</s>` : ''}${eur(p)}</div>`}</div>
         ${m.soldOut ? '<span class="tag cancel">Aus</span>' : `<div class="qty">${q ? `<button data-a="dec" data-id="${m.id}">−</button><span>${q}</span>` : ''}<button class="add" data-a="inc" data-id="${m.id}" ${!I.open ? 'disabled' : ''}>＋</button></div>`}
       </div>`;
     };
@@ -1309,6 +1346,7 @@ const Guest = {
     return `<div class="sheet-bg" data-a="closeDetail"></div><div class="sheet">
       <div class="grab"></div><button class="xbtn" data-a="closeDetail" aria-label="Schließen">✕</button>
       <div class="dhead"><div class="dem">${esc(m.emoji)}</div><div class="flex1"><div class="h2" style="margin:0">${esc(m.name)}</div><div class="muted" style="font-size:13px">${esc(m.cat)}</div>${zi.base ? `<span class="zbase">${esc(zi.base)}</span>` : ''}${I.free ? '' : `<div style="font-weight:800;margin-top:6px">${eur(discounted(m.price, I.happy))}</div>`}</div></div>
+      ${m.about ? `<div class="about">✨ ${esc(m.about)}</div>` : ''}
       ${zi.list.length ? `<div class="cat-h" style="margin-top:4px">🧾 Das ist drin</div><div class="zut">${zi.list.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
       ${rv ? `<div class="rsum"><div class="big">${rv.avg.toFixed(1)}</div><div><div class="stars lg">${starStr(rv.avg)}</div><div class="muted">${rv.n} ${rv.n === 1 ? 'Bewertung' : 'Bewertungen'}</div></div></div>
         ${[5, 4, 3, 2, 1].map(st => `<div class="bar-row"><div class="lbl" style="width:42px">${st} ★</div><div class="trk"><div class="fil" style="width:${rv.dist[st - 1] / rv.n * 100}%"></div></div><div class="cnt">${rv.dist[st - 1]}</div></div>`).join('')}

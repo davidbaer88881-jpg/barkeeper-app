@@ -41,31 +41,36 @@ button{width:100%;margin-top:16px;padding:17px;border:0;border-radius:18px;font:
 <script>
 "use strict";
 const MENU = [
-  ['Ohne Alkohol', '🌅', 'Halt’s Maul Reinhardt', 'Virgin Sunrise: Orangensaft, Grenadine'],
-  ['Ohne Alkohol', '🌿', 'Tim Gioh', 'Virgin Mojito: Limette, frische Minze, brauner Zucker, Sprudelwasser'],
-  ['Ohne Alkohol', '🍹', 'Micha war’s', 'Florida: Orangen-, Ananas-, Grapefruit-, Zitronensaft, Grenadine'],
+  ['Ohne Alkohol', '🌅', 'Virgin Sunrise', 'Orangensaft, Grenadine'],
+  ['Ohne Alkohol', '🌿', 'Virgin Mojito', 'Limette, frische Minze, brauner Zucker, Sprudelwasser'],
+  ['Ohne Alkohol', '🍹', 'Florida', 'Orangensaft, Ananassaft, Grapefruitsaft, Zitronensaft, Grenadine'],
   ['Ohne Alkohol', '🥥', 'Coconut by Feli', 'Coconut Kiss: Ananassaft, Sahne, Kokosnuss'],
+  ['Ohne Alkohol', '🍀', 'Lucky Charm', '', 'Überrasch mich mit einem alkoholfreien Cocktail oder Getränk'],
   ['Mit Alkohol', '👟', 'Nike Bike Skibedi Van Dike', 'Vodka O: Vodka, Orangensaft'],
-  ['Mit Alkohol', '🔥', 'sexuelle Handlung', 'Vodka, Sprite'],
-  ['Mit Alkohol', '🍒', 'Frau Kirsch', 'Kirschlikör, Fanta'],
-  ['Mit Alkohol', '🪢', 'Reinhardts rope', 'Vodka, Cola'],
-  ['Mit Alkohol', '💛', 'Christian Lindner', 'Kirschlikör, Sprite'],
-  ['Mit Alkohol', '🪵', 'Urs Holzmeister', 'Kirschlikör, Cola'],
-  ['Mit Alkohol', '📝', 'Muttizettel', 'Mojito: weißer Rum, Limette, brauner Zucker, frische Minze'],
-  ['Mit Alkohol', '🫐', 'Leben ist scheiße aber yolo', 'Wildberry Lillet: Lillet Blanc, Wild-Berry-Limo, gefrorene Beeren'],
+  ['Mit Alkohol', '🧊', 'Crystal Kiss', 'Vodka, Sprite'],
+  ['Mit Alkohol', '🌇', 'Sunset Kiss', 'Kirschlikör, Fanta'],
+  ['Mit Alkohol', '🌙', 'Midnight Affair', 'Vodka, Cola'],
+  ['Mit Alkohol', '🌸', 'Cherry Blossom', 'Kirschlikör, Sprite'],
+  ['Mit Alkohol', '🍒', 'Cherry Noir', 'Kirschlikör, Cola'],
+  ['Mit Alkohol', '🍃', 'Mojito', 'weißer Rum, Limette, brauner Zucker, frische Minze'],
+  ['Mit Alkohol', '🫐', 'Wildberry Lillet', 'Lillet Blanc, Wild-Berry-Limo, gefrorene Beeren'],
+  ['Mit Alkohol', '🥃', 'Little Trouble', '', 'Klopfer oder Shot nach Wahl – beeil dich, die Klopfer sind begrenzt!'],
+  ['Mit Alkohol', '💎', 'Hidden Treasure', '', 'Überrasch mich mit einem alkoholhaltigen Cocktail oder einer Mische'],
+  ['Mit Alkohol', '🌠', 'Make a Wish', '', 'Eine Mische nach Wahl'],
   ['Softdrinks', '🍊', 'Fanta', ''],
   ['Softdrinks', '🥤', 'Cola', ''],
   ['Softdrinks', '🍋', 'Sprite', ''],
   ['Softdrinks', '💧', 'Wasser', ''],
+  ['Softdrinks', '🫧', 'Sprudelwasser', ''],
   ['Softdrinks', '🖤', 'Cola Zero', '']
 ];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => { const a = 'abcdefghijkmnpqrstuvwxyz23456789'; let s = ''; for (const x of crypto.getRandomValues(new Uint8Array(6))) s += a[x % a.length]; return s; };
 
 let html = '', last = '';
-for (const [cat, emoji, name, desc] of MENU) {
+for (const [cat, emoji, name, desc, about] of MENU) {
   if (cat !== last) { html += `<div class="cat">${esc(cat)}</div>`; last = cat; }
-  html += `<div class="it"><div class="em">${emoji}</div><div><div class="nm">${esc(name)}</div>${desc ? `<div class="ds">${esc(desc)}</div>` : ''}</div></div>`;
+  html += `<div class="it"><div class="em">${emoji}</div><div><div class="nm">${esc(name)}</div>${desc || about ? `<div class="ds">${esc(desc || '✨ ' + about)}</div>` : ''}</div></div>`;
 }
 document.getElementById('list').innerHTML = html;
 
@@ -77,7 +82,7 @@ document.getElementById('go').addEventListener('click', () => {
     if (!S || typeof S !== 'object' || !Array.isArray(S.orders)) {
       S = { barName: 'Neon Bar', peerId: null, open: true, happy: 0, free: false, counter: { day: '', n: 0 }, orders: [] };
     }
-    S.menu = MENU.map(([cat, emoji, name, desc]) => ({ id: 'd-' + uid(), cat, emoji, name, price: 0, desc, soldOut: false }));
+    S.menu = MENU.map(([cat, emoji, name, desc, about]) => ({ id: 'd-' + uid(), cat, emoji, name, price: 0, desc, about: about || '', soldOut: false })); S.menuV = 2;
     if (document.getElementById('free').checked) S.free = true;
     localStorage.setItem('bk_bar', JSON.stringify(S));
     msg.innerHTML = '<div class="ok">✅ Neue Karte gespeichert! Die Barkeeper-App öffnet sich gleich …</div>';
