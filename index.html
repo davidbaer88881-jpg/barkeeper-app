@@ -288,6 +288,13 @@ nav.bot button.on .ic{filter:none;transform:translateY(-1px) scale(1.1)}
 .srow{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
 .srow .av{width:42px;height:42px;font-size:22px}
 .avbtn{width:50px;height:50px;border-radius:50%;font-size:26px;background:var(--card2);border:1px solid var(--line);flex:none}
+.drank{border-color:rgba(34,211,238,.35);background:linear-gradient(135deg,rgba(34,211,238,.08),rgba(139,92,246,.1))}
+.dk-n{min-width:54px;height:54px;padding:0 8px;border-radius:16px;background:var(--grad);display:grid;place-items:center;font-size:26px;font-weight:800}
+.dk-split{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.dk-split span{padding:6px 11px;border-radius:99px;background:rgba(255,255,255,.07);border:1px solid var(--line);font-size:13.5px}
+.dk-list{display:grid;gap:6px;margin-top:12px}
+.dk-it{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.04)}
+.dk-e{font-size:20px;width:26px;text-align:center}
 .qpos{display:flex;align-items:center;gap:14px;margin-top:12px;padding:12px 14px;border-radius:16px;background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.35)}
 .qpos .qn{min-width:54px;height:54px;padding:0 8px;border-radius:16px;background:var(--grad);display:grid;place-items:center;font-size:26px;font-weight:800;box-shadow:0 8px 24px rgba(139,92,246,.35)}
 .lock{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut)}
@@ -1303,7 +1310,7 @@ const Guest = {
     if (!list.length) return `<div class="empty"><div class="big">🧾</div><div style="font-size:18px;font-weight:700;color:var(--txt)">Noch nichts bestellt</div><div>Such dir was Leckeres aus!</div><button class="btn pri sec" data-a="gview" data-v="menu">🍹 Zur Karte</button></div>`;
     const nst = notifState(), active = list.some(o => ['sending', 'new', 'prep'].includes(o.status));
     const nbar = active && (nst === 'default' || nst === 'ios') ? `<div class="card nstat" style="border-color:rgba(139,92,246,.5)"><div style="font-size:26px">🔔</div><div class="flex1"><div style="font-weight:700">Bescheid bekommen, wenn's fertig ist?</div><div class="hint" style="margin:2px 0 0">${nst === 'ios' ? 'Auf dem iPhone: App installieren (Teilen → „Zum Home-Bildschirm“).' : 'Auch wenn du gerade eine andere App offen hast.'}</div></div>${nst === 'default' ? '<button class="btn sm pri" data-a="notifOn">An</button>' : ''}</div>` : '';
-    return `<div style="display:grid;gap:12px">${nbar}${list.map(o => {
+    return `<div style="display:grid;gap:12px">${nbar}${this.drankCard(list)}${list.map(o => {
       const lvl = { sending: 0, new: 1, prep: 2, ready: 3, done: 3, cancel: 0 }[o.status];
       const tagc = { sending: '', new: 'new', prep: 'prep', ready: 'ready', done: '', cancel: 'cancel' }[o.status];
       const canRate = o.status === 'ready' || o.status === 'done';
@@ -1338,6 +1345,29 @@ const Guest = {
       <div class="sum"><span>Gesamt</span><span>${this.info.free ? '🎁 Gratis' : eur(tot)}</span></div>
       <div class="hint" style="margin:-8px 2px 14px">${this.info.free ? 'Geht aufs Haus 🥂' : 'Bezahlt wird beim Abholen an der Bar'} · Bestellung auf den Namen <b>${esc(this.G.name)}</b><br>🔒 Verschlüsselt – nur die Bar sieht deine Bestellung.</div>
       <button class="btn pri lg block" data-a="order" ${!items.length || !this.info.open ? 'disabled' : ''}>🍹 Jetzt bestellen</button>
+    </div>`;
+  },
+  /* „Heute getrunken“: alles, was heute fertig/abgeholt wurde (Tag beginnt um 6 Uhr – eine Partynacht zählt als ein Tag) */
+  drankCard(list) {
+    const d = new Date(); if (d.getHours() < 6) d.setDate(d.getDate() - 1); d.setHours(6, 0, 0, 0);
+    const menu = (this.info && this.info.menu) || [], agg = {}; let tot = 0, alc = 0, free = 0, first = 0, last = 0;
+    for (const o of list) {
+      if (o.ts < d.getTime() || !['ready', 'done'].includes(o.status)) continue;
+      first = first ? Math.min(first, o.ts) : o.ts; last = Math.max(last, o.readyAt || o.ts);
+      for (const i of o.items || []) {
+        const m = menu.find(x => x.id === i.id) || menu.find(x => x.name === i.name), c = normName(m ? m.cat : '');
+        const a = agg[i.name] || (agg[i.name] = { e: i.emoji || (m && m.emoji) || '🍹', q: 0 }); a.q += i.qty; tot += i.qty;
+        if (c.includes('mit alkohol')) alc += i.qty; else if (c.includes('ohne alkohol') || c.includes('softdrink') || c.includes('alkoholfrei')) free += i.qty;
+      }
+    }
+    if (!tot) return '';
+    const rows = Object.entries(agg).sort((a, b) => b[1].q - a[1].q || a[0].localeCompare(b[0]));
+    const hm = t => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    return `<div class="card drank">
+      <div class="row" style="align-items:center;gap:14px"><div class="dk-n">${tot}</div><div class="flex1"><div style="font-weight:800;font-size:17px">🥂 Heute getrunken</div><div class="hint" style="margin:2px 0 0">${tot === 1 ? '1 Getränk' : tot + ' Getränke'} · seit ${hm(first)} Uhr</div></div></div>
+      ${alc || free ? `<div class="dk-split">${alc ? `<span>🍸 <b>${alc}</b> mit Alkohol</span>` : ''}${free ? `<span>🧃 <b>${free}</b> ohne Alkohol</span>` : ''}</div>` : ''}
+      <div class="dk-list">${rows.map(([n, v]) => `<div class="dk-it"><span class="dk-e">${esc(v.e)}</span><span class="flex1">${esc(n)}</span><b>${v.q}×</b></div>`).join('')}</div>
+      ${alc >= 4 ? '<div class="hint" style="margin:10px 0 0">💧 Denk zwischendurch auch an ein Wasser.</div>' : ''}
     </div>`;
   },
   detailSheet() {
