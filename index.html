@@ -527,6 +527,9 @@ function migrateMenu2(S) {
 }
 const normName = n => String(n || '').toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
 function fillRecipes(menu) { let ch = false; (menu || []).forEach(m => { if (m && !String(m.desc || '').trim()) { const r = RECIPES[normName(m.name)]; if (r) { m.desc = r; ch = true; } } }); return ch; }
+/* Fester QR-Code: gedruckte Codes zeigen auf diesen Namen – die Bar meldet darunter, wo sie gerade erreichbar ist */
+const FIXED_TAG = 'davidbar';
+const BASE_URL = location.origin + location.pathname.replace(/[^/]*$/, '');
 const STATUS = { sending:'Wird gesendet…', new:'Eingegangen', prep:'Wird gemixt', ready:'Fertig – abholen!', done:'Abgeholt', cancel:'Storniert' };
 const EMOJIS = ['🍹','🍸','🍺','🍻','🍷','🥂','🥃','🍾','🧉','🍶','🥤','🧃','☕','💧','🍋','🍓','🍊','🥥','🍉','🔥','❄️','🌶️','🍫','🥨'];
 
@@ -680,6 +683,7 @@ const Bar = {
       this.status = 'on'; this._everOn = true; this.renderHeader();
       cl.subscribe(this.topic('in'), { qos: 1 });
       cl.publish(this.topic('status'), 'online', { retain: true, qos: 1 });
+      if (this.S.fixedQR !== false) cl.publish('bk/alias/' + FIXED_TAG, JSON.stringify({ id: this.S.peerId, b: this.S.broker || 0, at: Date.now() }), { retain: true, qos: 1 });
       this.broadcastInfo(); this.broadcastOrders(); this.broadcastReviews();
     });
     cl.on('message', (t, msg) => { if (this.client === cl && t === this.topic('in')) { try { this.onRaw(JSON.parse(msg.toString())); } catch {} } });
@@ -885,7 +889,7 @@ const Bar = {
       ${!this.S.menu.length ? `<div class="empty"><div class="big">🫗</div>Die Karte ist leer – füg dein erstes Getränk hinzu.</div>` : ''}
       <div class="hint" style="text-align:center;margin-top:16px">${this.S.free ? '🎁 Gratis-Modus aktiv: Gäste sehen keine Preise · ' : ''}Schalter = verfügbar / ausverkauft · Änderungen sehen Gäste sofort</div>`;
   },
-  guestUrl() { return location.href.split('#')[0] + '#bar=' + this.S.peerId + '&b=' + (this.S.broker || 0); },
+  guestUrl() { return this.S.fixedQR !== false ? BASE_URL + '#t=' + FIXED_TAG : BASE_URL + '#bar=' + this.S.peerId + '&b=' + (this.S.broker || 0); },
   v_qr() {
     const url = this.guestUrl();
     const local = location.protocol === 'file:' || /^(localhost|127\.)/.test(location.hostname);
@@ -900,6 +904,7 @@ const Bar = {
         <a class="btn" href="${esc(url)}" target="_blank" rel="noopener">👀 Gast-Ansicht testen</a>
       </div>
       <div class="link">${esc(url)}</div>
+      <div class="card" style="text-align:left;margin-top:6px"><div class="nstat"><div style="font-size:26px">📌</div><div class="flex1"><div style="font-weight:700">${this.S.fixedQR !== false ? 'Fester QR-Code – ändert sich nie' : 'Fester QR-Code ist aus'}</div><div class="hint" style="margin:2px 0 0">${this.S.fixedQR !== false ? 'Gedruckte Codes führen immer zu dem Handy, auf dem die Bar zuletzt geöffnet wurde.' : 'Dieser Code gehört nur zu diesem Handy und ändert sich bei „Neuer QR-Code“.'}</div></div><button class="btn sm" data-a="toggleFixed">${this.S.fixedQR !== false ? 'Aus' : 'An'}</button></div></div>
     </div>`;
   },
   fullQR() {
@@ -995,7 +1000,7 @@ const Bar = {
         <button class="btn" data-a="newCode">🔄 Neuen QR-Code erzeugen</button>
         <button class="btn danger" data-a="resetAll">${this.resetAsk ? '⚠️ Wirklich alles zurücksetzen?' : '♻️ Alles zurücksetzen'}</button>
       </div>
-      <div class="hint" style="text-align:center;margin-top:18px">Alle Daten bleiben auf diesem Gerät gespeichert.<br>Ein neuer QR-Code macht alte Codes ungültig.</div>`;
+      <div class="hint" style="text-align:center;margin-top:18px">Alle Daten bleiben auf diesem Gerät gespeichert.<br>${this.S.fixedQR !== false ? 'Der feste (gedruckte) QR-Code funktioniert immer weiter.' : 'Ein neuer QR-Code macht alte Codes ungültig.'}</div>`;
   },
 
   act(a, ds) {
@@ -1090,6 +1095,7 @@ const Bar = {
       }
       case 'happy': this.S.happy = +ds.v; this.save(); this.broadcastInfo(); this.render(); toast(this.S.happy ? `🎉 Happy Hour −${this.S.happy}% aktiv` : 'Happy Hour beendet'); break;
       case 'clearDone': { const n = this.S.orders.length; this.S.orders = this.S.orders.filter(o => o.status !== 'done' && o.status !== 'cancel'); this.save(); this.broadcastOrders(); this.render(); toast(`${n - this.S.orders.length} Bestellungen gelöscht`); break; }
+      case 'toggleFixed': this.S.fixedQR = this.S.fixedQR === false; this.save(); if (this.client && this.client.connected && this.S.fixedQR) this.client.publish('bk/alias/' + FIXED_TAG, JSON.stringify({ id: this.S.peerId, b: this.S.broker || 0, at: Date.now() }), { retain: true, qos: 1 }); this.renderBody(); toast(this.S.fixedQR ? '📌 Fester QR-Code an' : 'Fester QR-Code aus'); break;
       case 'newCode': this.S.peerId = 'bk-' + uid(12); this.save(); try { this.client && this.client.publish(this.topic('status'), 'offline', { retain: true, qos: 1 }); } catch {} this.guests.clear(); setTimeout(() => this.connect(), 300); this.view = 'qr'; this.render(); toast('Neuer QR-Code erstellt'); break;
       case 'resetAll':
         if (!this.resetAsk) { this.resetAsk = true; this.renderBody(); break; }
@@ -1464,7 +1470,28 @@ document.addEventListener('change', e => { const el = e.target.closest('[data-c]
 document.addEventListener('submit', e => { const f = e.target.closest('[data-f]'); if (!f) return; e.preventDefault(); App.submit && App.submit(f.dataset.f); });
 document.addEventListener('input', e => { if (App.input) App.input(e.target); });
 window.addEventListener('hashchange', () => location.reload());
-App.init(hashBar || undefined);
+/* Fester QR-Code (#t=…): aktuelle Bar-Adresse nachschlagen und weiterleiten */
+function resolveTag(tag) {
+  tag = String(tag).replace(/[^a-z0-9-]/gi, '').slice(0, 40);
+  const show = (html) => { app.innerHTML = `<div class="empty" style="padding-top:22vh">${html}</div>`; };
+  show('<div class="big">🍸</div><div style="font-size:18px;font-weight:700;color:var(--txt,#fff)">Verbinde mit der Bar …</div><div style="margin-top:6px">Einen Moment</div>');
+  if (typeof mqtt === 'undefined') { show('<div class="big">📡</div>Keine Verbindung – bitte Internet prüfen und neu laden.'); return; }
+  let i = 0, done = false, cl = null, timer = null;
+  const fail = () => show('<div class="big">😴</div><div style="font-size:18px;font-weight:700;color:var(--txt,#fff)">Die Bar ist gerade nicht geöffnet</div><div style="margin:6px 0 18px">Versuch es gleich nochmal.</div><button class="btn pri" onclick="location.reload()">🔄 Nochmal versuchen</button>');
+  const go = (d) => { done = true; clearTimeout(timer); try { cl && cl.end(true); } catch {} const h = 'bar=' + String(d.id).replace(/[^a-z0-9-]/gi, '') + '&b=' + (parseInt(d.b) || 0); try { localStorage.setItem('bk_lastbar', h); } catch {} location.replace(BASE_URL + '#' + h); };
+  const tryNext = () => {
+    if (done) return; if (i >= BROKERS.length) { fail(); return; }
+    try { cl && cl.end(true); } catch {}
+    cl = mqtt.connect(BROKERS[i++], { clientId: 'bkr-' + uid(10), clean: true, connectTimeout: 7000, reconnectPeriod: 0 });
+    cl.on('connect', () => cl.subscribe('bk/alias/' + tag, { qos: 1 }));
+    cl.on('message', (t, m) => { try { const d = JSON.parse(m.toString()); if (d && d.id) go(d); } catch {} });
+    cl.on('error', () => {});
+    clearTimeout(timer); timer = setTimeout(tryNext, 7000);
+  };
+  tryNext();
+}
+const hashTag = new URLSearchParams(location.hash.slice(1)).get('t');
+if (hashTag && !hashBar) resolveTag(hashTag); else App.init(hashBar || undefined);
 </script>
 </body>
 </html>
