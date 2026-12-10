@@ -46,7 +46,7 @@ const MENU = [
   ['Ohne Alkohol', '🍹', 'Florida', 'Orangensaft, Ananassaft, Grapefruitsaft, Zitronensaft, Grenadine'],
   ['Ohne Alkohol', '🥥', 'Coconut by Feli', 'Coconut Kiss: Ananassaft, Sahne, Kokosnuss'],
   ['Ohne Alkohol', '🍀', 'Lucky Charm', '', 'Überrasch mich mit einem alkoholfreien Cocktail oder Getränk'],
-  ['Mit Alkohol', '👟', 'Nike Bike Skibedi Van Dike', 'Vodka O: Vodka, Orangensaft'],
+  ['Mit Alkohol', '🍊', 'Vodka O', 'Vodka, Orangensaft'],
   ['Mit Alkohol', '🧊', 'Crystal Kiss', 'Vodka, Sprite'],
   ['Mit Alkohol', '🌇', 'Sunset Kiss', 'Kirschlikör, Fanta'],
   ['Mit Alkohol', '🌙', 'Midnight Affair', 'Vodka, Cola'],
@@ -82,7 +82,7 @@ document.getElementById('go').addEventListener('click', () => {
     if (!S || typeof S !== 'object' || !Array.isArray(S.orders)) {
       S = { barName: 'Neon Bar', peerId: null, open: true, happy: 0, free: false, counter: { day: '', n: 0 }, orders: [] };
     }
-    S.menu = MENU.map(([cat, emoji, name, desc, about]) => ({ id: 'd-' + uid(), cat, emoji, name, price: 0, desc, about: about || '', soldOut: false })); S.menuV = 2;
+    S.menu = MENU.map(([cat, emoji, name, desc, about]) => ({ id: 'd-' + uid(), cat, emoji, name, price: 0, desc, about: about || '', soldOut: false })); S.menuV = 3;
     if (document.getElementById('free').checked) S.free = true;
     localStorage.setItem('bk_bar', JSON.stringify(S));
     msg.innerHTML = '<div class="ok">✅ Neue Karte gespeichert! Die Barkeeper-App öffnet sich gleich …</div>';

@@ -480,7 +480,7 @@ const RECIPES = {
   'virgin mojito': 'Limette, frische Minze, brauner Zucker, Sprudelwasser',
   'florida': 'Orangensaft, Ananassaft, Grapefruitsaft, Zitronensaft, Grenadine',
   'coconut by feli': 'Coconut Kiss: Ananassaft, Sahne, Kokosnuss',
-  'nike bike skibedi van dike': 'Vodka O: Vodka, Orangensaft',
+  'vodka o': 'Vodka, Orangensaft',
   'crystal kiss': 'Vodka, Sprite',
   'sunset kiss': 'Kirschlikör, Fanta',
   'midnight affair': 'Vodka, Cola',
@@ -494,7 +494,8 @@ const RENAMES = {
   'halts maul reinhardt': ['Virgin Sunrise', '🌅'], 'tim gioh': ['Virgin Mojito', '🌿'], 'micha wars': ['Florida', '🍹'],
   'sexuelle handlung': ['Crystal Kiss', '🧊'], 'frau kirsch': ['Sunset Kiss', '🌇'], 'reinhardts rope': ['Midnight Affair', '🌙'], 'reinhards rope': ['Midnight Affair', '🌙'],
   'christian lindner': ['Cherry Blossom', '🌸'], 'urs holzmeister': ['Cherry Noir', '🍒'], 'muttizettel': ['Mojito', '🍃'],
-  'leben ist scheisse aber yolo': ['Wildberry Lillet', '🫐'], 'leben ist scheise aber yolo': ['Wildberry Lillet', '🫐']
+  'leben ist scheisse aber yolo': ['Wildberry Lillet', '🫐'], 'leben ist scheise aber yolo': ['Wildberry Lillet', '🫐'],
+  'nike bike skibedi van dike': ['Vodka O', '🍊']
 };
 const SPECIALS = [
   [false, '🍀', 'Lucky Charm', 'Überrasch mich mit einem alkoholfreien Cocktail oder Getränk'],
@@ -503,14 +504,22 @@ const SPECIALS = [
   [true, '🌠', 'Make a Wish', 'Eine Mische nach Wahl']
 ];
 function migrateMenu2(S) {
-  if ((S.menuV || 0) >= 2) return false;
-  S.menuV = 2; let hit = 0;
+  if ((S.menuV || 0) >= 3) return false;
+  if ((S.menuV || 0) === 2) { S.menuV = 3; renameMenu(S); return true; }   // Dez. 2026: Nike Bike → Vodka O
+  S.menuV = 3;
+  return renameMenu(S) ? addSpecials(S) : true;
+}
+/* Getränke umbenennen – Statistik & Ranglisten (nach Namen gezählt) ziehen mit */
+function renameMenu(S) {
+  let hit = 0;
   const nm = {};
   for (const m of S.menu || []) { const r = RENAMES[normName(m.name)]; if (r) { nm[m.name] = r; m.name = r[0]; m.emoji = r[1]; m.desc = RECIPES[normName(r[0])] || m.desc; hit++; } }
-  if (!hit) return true;
-  // Statistik & Ranglisten mitnehmen (sind nach Namen gezählt)
+  if (!hit) return 0;
   (S.orders || []).forEach(o => (o.items || []).forEach(i => { const r = nm[i.name] || RENAMES[normName(i.name)]; if (r) { i.name = r[0]; i.emoji = r[1]; } }));
   for (const k of ['top3', 'alltime']) { const g = (S.agg || {})[k]; if (!g) continue; for (const old of Object.keys(g)) { const r = nm[old] || RENAMES[normName(old)]; if (!r) continue; const t = g[r[0]] || (g[r[0]] = { e: r[1], q: 0 }); t.q += g[old].q; t.e = r[1]; delete g[old]; } }
+  return hit;
+}
+function addSpecials(S) {
   const catOf = (n, d) => (S.menu.find(x => x.name === n) || {}).cat || d;
   const cAlc = catOf('Mojito', 'Mit Alkohol'), cFree = catOf('Virgin Mojito', 'Ohne Alkohol');
   for (const [alc, emoji, name, about] of SPECIALS) {
