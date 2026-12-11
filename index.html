@@ -503,6 +503,21 @@ const SPECIALS = [
   [true, '💎', 'Hidden Treasure', 'Überrasch mich mit einem alkoholhaltigen Cocktail oder einer Mische'],
   [true, '🌠', 'Make a Wish', 'Eine Mische nach Wahl']
 ];
+function renameOf(n) {
+  const k = normName(n);
+  if (RENAMES[k]) return RENAMES[k];
+  if (/^nike\b/.test(k) || k.includes('skibedi') || k.includes('skibidi')) return ['Vodka O', '🍊'];
+  return null;
+}
+/* Alte Namen in jeder Karte sofort ersetzen (läuft bei jedem Start – auch bei den Gästen) */
+function renameItems(menu) {
+  let ch = false;
+  for (const m of menu || []) { const r = renameOf(m.name); if (r) { m.name = r[0]; m.emoji = r[1]; m.desc = RECIPES[normName(r[0])] || m.desc; ch = true; } }
+  return ch;
+}
+function renameRank(rank) {
+  for (const k of ['top3', 'week', 'month', 'all']) for (const x of (rank && rank[k]) || []) { if (!x) continue; const r = renameOf(x.name || x.n); if (r) { if (x.name) x.name = r[0]; if (x.n) x.n = r[0]; if ('e' in x) x.e = r[1]; if ('emoji' in x) x.emoji = r[1]; } }
+}
 function migrateMenu2(S) {
   if ((S.menuV || 0) >= 3) return false;
   if ((S.menuV || 0) === 2) { S.menuV = 3; renameMenu(S); return true; }   // Dez. 2026: Nike Bike → Vodka O
@@ -513,10 +528,10 @@ function migrateMenu2(S) {
 function renameMenu(S) {
   let hit = 0;
   const nm = {};
-  for (const m of S.menu || []) { const r = RENAMES[normName(m.name)]; if (r) { nm[m.name] = r; m.name = r[0]; m.emoji = r[1]; m.desc = RECIPES[normName(r[0])] || m.desc; hit++; } }
+  for (const m of S.menu || []) { const r = renameOf(m.name); if (r) { nm[m.name] = r; m.name = r[0]; m.emoji = r[1]; m.desc = RECIPES[normName(r[0])] || m.desc; hit++; } }
   if (!hit) return 0;
-  (S.orders || []).forEach(o => (o.items || []).forEach(i => { const r = nm[i.name] || RENAMES[normName(i.name)]; if (r) { i.name = r[0]; i.emoji = r[1]; } }));
-  for (const k of ['top3', 'alltime']) { const g = (S.agg || {})[k]; if (!g) continue; for (const old of Object.keys(g)) { const r = nm[old] || RENAMES[normName(old)]; if (!r) continue; const t = g[r[0]] || (g[r[0]] = { e: r[1], q: 0 }); t.q += g[old].q; t.e = r[1]; delete g[old]; } }
+  (S.orders || []).forEach(o => (o.items || []).forEach(i => { const r = nm[i.name] || renameOf(i.name); if (r) { i.name = r[0]; i.emoji = r[1]; } }));
+  for (const k of ['top3', 'alltime']) { const g = (S.agg || {})[k]; if (!g) continue; for (const old of Object.keys(g)) { const r = nm[old] || renameOf(old); if (!r) continue; const t = g[r[0]] || (g[r[0]] = { e: r[1], q: 0 }); t.q += g[old].q; t.e = r[1]; delete g[old]; } }
   return hit;
 }
 function addSpecials(S) {
@@ -590,7 +605,7 @@ const Bar = {
     if (typeof S.showStaff !== 'boolean') S.showStaff = true;
     if (!S.agg || typeof S.agg !== 'object') { S.agg = { top3: {}, alltime: {} }; (S.orders || []).filter(o => o.status !== 'cancel').forEach(o => this.aggAdd(o, 1)); }
     S.agg.top3 = S.agg.top3 || {}; S.agg.alltime = S.agg.alltime || {};
-    migrateMenu2(S); fillRecipes(S.menu);
+    migrateMenu2(S); renameMenu(S); fillRecipes(S.menu);
     this.save();
   },
   async ensureKeys() {
@@ -1142,7 +1157,7 @@ const Guest = {
     this.broker = Math.min(BROKERS.length - 1, Math.max(0, parseInt(new URLSearchParams(location.hash.slice(1)).get('b')) || 0));
     this.G = store.get('bk_guest_' + this.barId, null) || { name: '', guestId: 'g-' + uid(12), orders: {} };
     this.info = store.get('bk_info_' + this.barId, null);
-    if (this.info) fillRecipes(this.info.menu);
+    if (this.info) { renameItems(this.info.menu); renameRank(this.info.rank); fillRecipes(this.info.menu); }
     this.reviews = store.get('bk_rev_' + this.barId, {}) || {};
     if (!this.G.rated) this.G.rated = {};
     this.keysReady = this.ensureKeys();
@@ -1207,7 +1222,7 @@ const Guest = {
     if (d.t === 'menu') {
       const oldPk = this.info && this.info.pk;
       this.info = { barName: d.barName, open: d.open, happy: d.happy, free: !!d.free, rank: d.rank || null, pk: d.pk || null, menu: d.menu || [] };
-      fillRecipes(this.info.menu);
+      renameItems(this.info.menu); renameRank(this.info.rank); fillRecipes(this.info.menu);
       if (d.pk && d.pk !== oldPk) { this._bk = null; setTimeout(() => { this.hello(); this.resend(); }, 0); }
       store.set('bk_info_' + this.barId, this.info);
       for (const id of Object.keys(this.cart)) { const m = this.info.menu.find(x => x.id === id); if (!m || m.soldOut) delete this.cart[id]; }

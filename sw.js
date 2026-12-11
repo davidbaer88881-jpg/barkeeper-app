@@ -1,5 +1,5 @@
 /* Barkeeper – Service Worker: macht die App installierbar und startet sie auch bei wackeligem Netz */
-const CACHE = 'barkeeper-v4';
+const CACHE = 'barkeeper-v5';
 const CORE = ['./', './index.html', './karte.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -16,7 +16,7 @@ self.addEventListener('fetch', e => {
   // Eigene Dateien: immer zuerst aus dem Netz (damit Updates sofort ankommen), sonst aus dem Speicher
   if (url.origin === self.location.origin) {
     e.respondWith(
-      fetch(req).then(res => { if (res.ok) { const cp = res.clone(); caches.open(CACHE).then(c => c.put(req, cp)); } return res; })
+      fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then(res => { if (res.ok) { const cp = res.clone(); caches.open(CACHE).then(c => c.put(req, cp)); } return res; })
         .catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('./index.html')))
     );
     return;
