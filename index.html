@@ -89,6 +89,12 @@ nav.bot button.on .ic{filter:none;transform:translateY(-1px) scale(1.1)}
 .order.st-prep::before{background:var(--amber)}
 .order.st-ready::before{background:var(--green)}
 .order.st-done,.order.st-cancel{opacity:.6}
+.order.mine{box-shadow:0 0 0 2px rgba(139,92,246,.75),0 10px 40px rgba(139,92,246,.18)}
+.who{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.07);border:1px solid var(--line);font-size:13px;font-weight:700}
+.who.me{background:rgba(139,92,246,.22);border-color:rgba(139,92,246,.6)}
+.hlink{word-break:break-all;font-size:12px;color:var(--mut);background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px}
+.hqr{background:#fff;border-radius:16px;padding:12px;width:210px;margin:12px auto 4px}
+.hqr svg{width:100%;height:auto;display:block}
 @keyframes pop{from{transform:scale(.94);opacity:0}}
 .o-top{display:flex;gap:12px;align-items:center}
 .o-num{font-size:26px;font-weight:800;letter-spacing:-.03em;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;min-width:58px}
@@ -458,6 +464,9 @@ function podiumHtml(list, attr) {
 /* Ende-zu-Ende-Verschlüsselung: nur die Bar kann Gast-Bestellungen lesen (ECDH P-256 + AES-GCM) */
 const b64e = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const b64u = buf => b64e(buf).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64ud = s => { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return b64d(s); };
+const aesKey = raw => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
 const EC = { name: 'ECDH', namedCurve: 'P-256' };
 const CR = {
   async gen() { const k = await crypto.subtle.generateKey(EC, true, ['deriveKey']); return { priv: await crypto.subtle.exportKey('jwk', k.privateKey), pub: b64e(await crypto.subtle.exportKey('raw', k.publicKey)) }; },
@@ -563,6 +572,7 @@ const EMOJIS = ['🍹','🍸','🍺','🍻','🍷','🥂','🥃','🍾','🧉','
 const Bar = {
   S: null, client: null, guests: new Map(), gkeys: new Map(), view: 'orders', filter: 'open', status: 'offline',
   started: false, confirm: null, formOpen: false, newEmoji: '🍹', full: false, resetAsk: false, pick: null, staffEmoji: 0,
+  helpers: new Map(), hkey: null, hkeyFor: null, hTimer: null, showHelperLink: false,
 
   defaults() {
     const m = (cat, emoji, name, price, desc = '') => ({ id: 'd-' + uid(6), cat, emoji, name, price, desc, soldOut: false });
@@ -594,7 +604,57 @@ const Bar = {
     setInterval(() => { if (this.started && (this.view === 'orders')) safeRender(() => this.renderBody()); }, 30000);
     setInterval(() => this.watchdog(), 6000);
   },
-  save() { store.set('bk_bar', this.S); },
+  save() { store.set('bk_bar', this.S); this.helperSyncSoon(); },
+
+  /* --- Weitere Annahmestellen (zweites Handy per Link) --- */
+  async helperKey() {
+    if (!this.S.helperKey) { this.S.helperKey = b64u(crypto.getRandomValues(new Uint8Array(16))); store.set('bk_bar', this.S); }
+    if (this.hkeyFor !== this.S.helperKey) { this.hkey = await aesKey(b64ud(this.S.helperKey)); this.hkeyFor = this.S.helperKey; }
+    return this.hkey;
+  },
+  helperUrl() { return BASE_URL + '#helfer=' + this.S.peerId + '&b=' + (this.S.broker || 0) + '&k=' + (this.S.helperKey || ''); },
+  helperSyncSoon() { if (!this.S.helperKey) return; clearTimeout(this.hTimer); this.hTimer = setTimeout(() => this.helperSync(), 120); },
+  async helperSync() {
+    if (!this.S.helperKey || !this.client || !this.client.connected) return;
+    try {
+      const since = Date.now() - 12 * 3600e3, key = await this.helperKey();
+      const orders = this.S.orders.filter(o => o.ts > since || o.status === 'new' || o.status === 'prep' || o.status === 'ready').slice(-150)
+        .map(({id, num, name, items, note, status, ts, readyTs, staff, alert, alertAck, cancelBy, cancelTs, reqTs, total}) => ({id, num, name, items, note, status, ts, readyTs, staff, alert, alertAck, cancelBy, cancelTs, reqTs, total}));
+      const snap = { t: 'snap', at: Date.now(), barName: this.S.barName, open: this.S.open, free: !!this.S.free, showStaff: this.S.showStaff, staff: this.S.staff,
+        menu: this.S.menu.map(({id, name, emoji, desc, about}) => ({id, name, emoji, desc, about})), orders };
+      this.pub('hout', { t: 'hsec', e: await CR.enc(key, snap) }, true);
+    } catch {}
+  },
+  async onHelper(d) {
+    if (!d || d.t !== 'hsec' || !d.e || !this.S.helperKey) return;
+    let m; try { m = await CR.dec(await this.helperKey(), d.e); } catch { return; }
+    if (!m || typeof m !== 'object' || typeof m.hid !== 'string') return;
+    const hid = m.hid.replace(/[^a-z0-9-]/gi, '').slice(0, 30), st = this.S.staff.find(x => x.id === m.sid);
+    this.helpers.set(hid, { sid: m.sid || null, ts: Date.now() });
+    if (m.t === 'hello') { this.helperSync(); if (this.view === 'settings') safeRender(() => this.renderBody()); return; }
+    if (m.t !== 'act') return;
+    if (m.a === 'addStaff') {
+      const name = String(m.name || '').trim().slice(0, 20); if (!name) return;
+      if (!this.S.staff.some(x => x.name.toLowerCase() === name.toLowerCase()) && this.S.staff.length < 12) {
+        this.S.staff.push({ id: 's-' + uid(6), name, emoji: STAFF_EMOJI[this.S.staff.length % STAFF_EMOJI.length] }); toast(`📲 ${name} ist jetzt im Team`);
+      }
+      this.save(); if (this.view === 'settings') safeRender(() => this.renderBody()); return;
+    }
+    const o = this.S.orders.find(x => x.id === m.id); if (!o) { this.helperSync(); return; }
+    const who = st ? { id: st.id, name: st.name, emoji: st.emoji } : null;
+    if (m.a === 'take') {
+      if (!who || o.status === 'done' || o.status === 'cancel') { this.helperSync(); return; }
+      if (o.staff && o.staff.id !== who.id && o.status !== 'new') { this.helperSync(); return; }   // schon vergeben
+      o.staff = who; toast(`${who.emoji} ${who.name} übernimmt #${pad2(o.num)}`);
+      if (o.status === 'new') this.setStatus(o.id, 'prep'); else { this.save(); this.broadcastOrders(); safeRender(() => this.render()); }
+    } else if (m.a === 'st' && ['prep', 'ready', 'done', 'new'].includes(m.st)) {
+      if (o.status === 'cancel') { this.helperSync(); return; }
+      if (who && !o.staff && (m.st === 'prep' || m.st === 'ready')) o.staff = who;
+      this.setStatus(o.id, m.st);
+    } else if (m.a === 'cancel') { if (o.status === 'new' || o.status === 'prep') this.setStatus(o.id, 'cancel'); }
+    else if (m.a === 'ackAlert' || m.a === 'reqCancel') { this.act(m.a, { id: o.id }); }
+  },
+  helpersOnline() { const cut = Date.now() - 75e3, out = []; for (const h of this.helpers.values()) if (h.ts > cut) { const s = this.S.staff.find(x => x.id === h.sid); out.push(s ? s.emoji + ' ' + s.name : '📲 Ohne Namen'); } return out; },
   migrate() {
     const S = this.S;
     if (!Array.isArray(S.reviews)) S.reviews = [];
@@ -705,12 +765,12 @@ const Bar = {
     cl.on('connect', () => {
       if (this.client !== cl) return;
       this.status = 'on'; this._everOn = true; this.renderHeader();
-      cl.subscribe(this.topic('in'), { qos: 1 });
+      cl.subscribe(this.topic('in'), { qos: 1 }); cl.subscribe(this.topic('hin'), { qos: 1 });
       cl.publish(this.topic('status'), 'online', { retain: true, qos: 1 });
       if (this.S.fixedQR !== false) cl.publish('bk/alias/' + FIXED_TAG, JSON.stringify({ id: this.S.peerId, b: this.S.broker || 0, at: Date.now() }), { retain: true, qos: 1 });
-      this.broadcastInfo(); this.broadcastOrders(); this.broadcastReviews();
+      this.broadcastInfo(); this.broadcastOrders(); this.broadcastReviews(); this.helperSync();
     });
-    cl.on('message', (t, msg) => { if (this.client === cl && t === this.topic('in')) { try { this.onRaw(JSON.parse(msg.toString())); } catch {} } });
+    cl.on('message', (t, msg) => { if (this.client !== cl) return; try { if (t === this.topic('in')) this.onRaw(JSON.parse(msg.toString())); else if (t === this.topic('hin')) this.onHelper(JSON.parse(msg.toString())); } catch {} });
     cl.on('reconnect', () => { if (this.client === cl) { this.status = 'wait'; this.renderHeader(); } });
     cl.on('offline', () => { if (this.client === cl) { this.status = 'wait'; this.renderHeader(); } });
     cl.on('error', () => {});
@@ -1010,6 +1070,17 @@ const Bar = {
         <div class="row sec" style="justify-content:space-between"><div><div style="font-weight:700">👀 Gäste sehen ihren Barkeeper</div><div class="hint" style="margin:0">Name und Symbol erscheinen bei der Bestellung des Gasts</div></div><button class="tgl ${this.S.showStaff ? 'on' : ''}" data-a="toggleShowStaff"></button></div>
         <div class="hint">${this.S.staff.length > 1 ? 'Bei jeder Bestellung wählst du beim Mixen aus, wer sie übernimmt.' : this.S.staff.length === 1 ? 'Mit einem Barkeeper wird er automatisch eingetragen. Ab zwei Barkeepern wählst du bei jeder Bestellung aus, wer sie übernimmt.' : 'Ab zwei Barkeepern wählst du bei jeder Bestellung aus, wer sie übernimmt.'}</div>
       </div>
+      <div class="cat-h">📲 Zweite Annahmestelle</div>
+      <div class="card">
+        <div style="font-weight:700">Weiteres Handy als Annahmestelle</div>
+        <div class="hint" style="margin:2px 0 10px">Schick den Link an einen zweiten Barkeeper. Er wählt seinen Namen und sieht dieselben Bestellungen – wer auf „Übernehmen“ tippt, macht sie. Dieses Gerät muss dabei online bleiben.</div>
+        ${(() => { const on = this.helpersOnline(); return on.length ? `<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">${on.map(n => `<span class="who">🟢 ${esc(n)}</span>`).join('')}</div>` : ''; })()}
+        ${this.showHelperLink && this.S.helperKey ? `<div class="hqr">${typeof qrcode !== 'undefined' ? qrSvg(this.helperUrl()) : ''}</div><div class="hint" style="text-align:center;margin:0 0 6px">Mit dem anderen Handy scannen – oder Link teilen:</div>
+          <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn pri" style="flex:1" data-a="shareHelper">📤 Link teilen</button><button class="btn" data-a="copyHelper">🔗 Kopieren</button></div>
+          <div class="hlink">${esc(this.helperUrl())}</div>
+          <div class="row sec" style="justify-content:space-between"><div class="hint" style="margin:0">Link nur an Barkeeper geben. Neuer Link = alte Links funktionieren nicht mehr.</div><button class="btn sm danger" data-a="newHelperKey">${this.confirm === 'hk' ? 'Wirklich?' : '♻️ Neuer Link'}</button></div>`
+        : `<button class="btn pri block" data-a="helperLink">📲 Link für zweites Handy</button>`}
+      </div>
       <div class="cat-h">💾 Speichern</div>
       <div class="card" style="display:grid;gap:10px">
         <div class="hint" style="margin:0 2px 2px">Alles wird automatisch auf diesem Gerät gespeichert. Mit einem Backup sicherst du Karte, Bestellungen und Einstellungen als Datei – z. B. für ein neues Gerät oder den nächsten Abend.</div>
@@ -1028,7 +1099,7 @@ const Bar = {
   },
 
   act(a, ds) {
-    if (!['cancel', 'del', 'resetStat', 'resetAllStats', 'delReview', 'delStaff'].includes(a)) this.confirm = null;
+    if (!['cancel', 'del', 'resetStat', 'resetAllStats', 'delReview', 'delStaff', 'newHelperKey'].includes(a)) this.confirm = null;
     if (a === 'ackAlert' || a === 'reqCancel') {
       const o = this.S.orders.find(x => x.id === ds.id); if (!o) return;
       if (a === 'reqCancel') { o.alertAck = true; o.cancelBy = 'guest'; o.cancelTs = Date.now(); this.setStatus(o.id, 'cancel'); toast(`#${pad2(o.num)} storniert`); return; }
@@ -1049,6 +1120,13 @@ const Bar = {
         this.setStatus(ds.id, ds.st); break;
       }
       case 'pickStaff': this.pick = { id: ds.id, st: null }; this.render(); break;
+      case 'helperLink': this.helperKey().then(() => { this.showHelperLink = true; this.helperSync(); this.renderBody(); }); break;
+      case 'copyHelper': navigator.clipboard?.writeText(this.helperUrl()).then(() => toast('🔗 Link kopiert'), () => toast('Kopieren nicht möglich')); break;
+      case 'shareHelper': { const url = this.helperUrl(); if (navigator.share) navigator.share({ title: 'Barkeeper – Annahmestelle', text: `Hilf mit an der Bar „${this.S.barName}“ 🍸`, url }).catch(() => {}); else navigator.clipboard?.writeText(url).then(() => toast('🔗 Link kopiert')); break; }
+      case 'newHelperKey':
+        if (this.confirm !== 'hk') { this.confirm = 'hk'; this.renderBody(); break; }
+        this.confirm = null; this.pub('hout', '', true); this.S.helperKey = null; this.helpers.clear();
+        this.helperKey().then(() => { this.save(); this.helperSync(); this.renderBody(); toast('♻️ Neuer Link – alte Links gesperrt'); }); break;
       case 'closePick': this.pick = null; this.render(); break;
       case 'setStaff': {
         const o = this.S.orders.find(x => x.id === this.pick.id), st = this.S.staff.find(x => x.id === ds.sid); if (!o || !st) return;
@@ -1487,8 +1565,136 @@ const Guest = {
 /* ---------- Start ---------- */
 // Installierte Gast-App: ohne QR-Link wieder zur zuletzt besuchten Bar
 try { if (!location.hash && isStandalone() && !localStorage.getItem('bk_bar') && localStorage.getItem('bk_lastbar')) location.hash = localStorage.getItem('bk_lastbar'); } catch {}
+/* ================================================================
+   ANNAHMESTELLE (zweites Barkeeper-Handy)
+   ================================================================ */
+const Helper = {
+  snap: null, me: null, status: 'wait', online: null, filter: 'open', confirm: null, pending: {}, seen: null, alertSeen: new Set(), pendingName: null,
+  init() {
+    const p = new URLSearchParams(location.hash.slice(1));
+    this.peer = String(p.get('helfer') || '').replace(/[^a-z0-9-]/gi, '').slice(0, 40);
+    this.broker = Math.min(BROKERS.length - 1, Math.max(0, parseInt(p.get('b')) || 0));
+    this.k = String(p.get('k') || '');
+    this.hid = store.get('bk_hid', null) || ('h-' + uid(10)); store.set('bk_hid', this.hid);
+    this.me = store.get('bk_helper_' + this.peer, null);
+    this.render();
+    if (!this.peer || !this.k) { this.fatal('Dieser Link ist unvollständig. Bitte den Link vom Hauptgerät neu schicken lassen.'); return; }
+    aesKey(b64ud(this.k)).then(k => { this.key = k; this.connect(); }).catch(() => this.fatal('Dieser Browser ist zu alt – bitte Chrome oder Safari aktualisieren.'));
+    setInterval(() => this.hello(), 30000);
+    setInterval(() => { if (this.snap && this.filter === 'open') safeRender(() => this.renderBody()); }, 30000);
+  },
+  fatal(msg) { this.err = msg; this.render(); },
+  topic(x) { return `bk/${this.peer}/${x}`; },
+  connect() {
+    if (typeof mqtt === 'undefined') { this.fatal('Keine Internetverbindung?'); return; }
+    const cl = this.client = mqtt.connect(BROKERS[this.broker], { clientId: 'bkh-' + this.hid + '-' + uid(4), clean: true, keepalive: 30, reconnectPeriod: 2500, connectTimeout: 10000 });
+    cl.on('connect', () => { this.status = 'on'; cl.subscribe([this.topic('hout'), this.topic('status')], { qos: 1 }); this.hello(); this.renderHeader(); });
+    cl.on('message', (t, m) => {
+      if (t === this.topic('status')) { this.online = m.toString() === 'online'; this.renderHeader(); return; }
+      if (t === this.topic('hout')) { const txt = m.toString(); if (!txt) { this.snap = null; this.fatal('Dieser Link wurde vom Hauptgerät gesperrt. Lass dir einen neuen schicken.'); return; } try { this.onSnap(JSON.parse(txt)); } catch {} }
+    });
+    cl.on('reconnect', () => { this.status = 'wait'; this.renderHeader(); });
+    cl.on('offline', () => { this.status = 'wait'; this.renderHeader(); });
+    cl.on('error', () => {});
+  },
+  async send(obj) { try { if (!this.client || !this.client.connected) { toast('Keine Verbindung – gleich nochmal versuchen'); return false; } this.client.publish(this.topic('hin'), JSON.stringify({ t: 'hsec', e: await CR.enc(this.key, Object.assign({ hid: this.hid, sid: this.me }, obj)) }), { qos: 1 }); return true; } catch { return false; } },
+  hello() { if (this.key) this.send({ t: 'hello' }); },
+  async onSnap(d) {
+    if (!d || d.t !== 'hsec' || !d.e) return;
+    let s; try { s = await CR.dec(this.key, d.e); } catch { this.fatal('Dieser Link ist nicht mehr gültig. Lass dir vom Hauptgerät einen neuen schicken.'); return; }
+    if (!s || s.t !== 'snap') return;
+    this.err = null;
+    renameItems(s.menu); (s.orders || []).forEach(o => (o.items || []).forEach(i => { const r = renameOf(i.name); if (r) { i.name = r[0]; i.emoji = r[1]; } }));
+    const first = !this.snap; this.snap = s; this.pending = {};
+    if (this.pendingName) { const st = s.staff.find(x => x.name.toLowerCase() === this.pendingName.toLowerCase()); if (st) { this.pick(st.id); this.pendingName = null; return; } }
+    // neue Bestellungen / Storno melden
+    const newIds = new Set(s.orders.filter(o => o.status === 'new').map(o => o.id));
+    if (!first && this.seen && this.me) {
+      const fresh = s.orders.filter(o => o.status === 'new' && !this.seen.has(o.id));
+      if (fresh.length) { const o = fresh[fresh.length - 1]; chime('new'); buzz([200, 80, 200]); toast(`🔔 Neue Bestellung von ${o.name}`); notify(`🔔 Neue Bestellung #${pad2(o.num)}`, `${o.name}: ${o.items.map(i => `${i.qty}× ${i.name}`).join(', ')}`, { tag: 'bk-o-' + o.id }); flashTitle('🔔 Neue Bestellung!'); }
+      for (const o of s.orders) if (o.alert && !o.alertAck && !this.alertSeen.has(o.id + o.alert)) { this.alertSeen.add(o.id + o.alert); chime('cancel'); buzz([500, 150, 500]); toast(o.alert === 'cancel' ? `❌ ${o.name} hat #${pad2(o.num)} storniert!` : `🙋 ${o.name} möchte #${pad2(o.num)} stornieren`); notify(o.alert === 'cancel' ? `❌ Bestellung #${pad2(o.num)} storniert` : `🙋 Storno-Anfrage #${pad2(o.num)}`, o.name, { tag: 'bk-o-' + o.id, sticky: true }); }
+    } else for (const o of s.orders) if (o.alert && !o.alertAck) this.alertSeen.add(o.id + o.alert);
+    this.seen = new Set([...(this.seen || []), ...newIds, ...s.orders.map(o => o.id)]);
+    safeRender(() => this.render());
+  },
+  pick(sid) { this.me = sid; store.set('bk_helper_' + this.peer, sid); unlockAudio(); keepAwake(); this.hello(); this.render(); setTimeout(() => askNotif('bar'), 600); },
+  meStaff() { return this.snap && this.snap.staff.find(x => x.id === this.me); },
+  render() {
+    if (this.err) { app.innerHTML = `<div class="splash"><div class="logo">📲</div><h1>Annahme<span class="gradtxt">stelle</span></h1><div class="warnbox" style="max-width:360px">${esc(this.err)}</div><button class="btn" onclick="location.reload()">🔄 Neu laden</button></div>`; return; }
+    if (!this.snap) { app.innerHTML = `<div class="splash"><div class="logo">📲</div><h1>Annahme<span class="gradtxt">stelle</span></h1><div class="muted">Verbinde mit dem Hauptgerät …</div><div class="hint">${this.online === false ? '⚠️ Das Hauptgerät ist gerade offline – dort die Barkeeper-App öffnen.' : 'Einen Moment'}</div></div>`; return; }
+    if (!this.meStaff()) {
+      app.innerHTML = `<div class="splash" style="justify-content:flex-start;padding-top:12vh">
+        <div class="logo">📲</div><h1>Wer bist <span class="gradtxt">du?</span></h1>
+        <div class="muted" style="max-width:340px">Du hilfst an der Bar „${esc(this.snap.barName)}“. Wähle deinen Namen – dann siehst du alle Bestellungen und kannst sie übernehmen.</div>
+        ${this.snap.staff.length ? `<div class="staffgrid" style="width:min(440px,100%);margin-top:8px">${this.snap.staff.map(s => `<button class="staffbtn" data-a="hpick" data-sid="${s.id}"><span class="av">${esc(s.emoji)}</span>${esc(s.name)}</button>`).join('')}</div>` : ''}
+        <form data-f="hname" class="row" style="width:min(440px,100%);gap:8px"><input class="in" id="h-name" maxlength="20" placeholder="${this.snap.staff.length ? 'Nicht dabei? Name eingeben' : 'Dein Name'}" style="flex:1"><button class="btn pri" type="submit">${this.pendingName ? '…' : '＋'}</button></form>
+      </div>`;
+      return;
+    }
+    app.innerHTML = `<div class="shell">${this.header()}<main id="body">${this.body()}</main></div>`;
+  },
+  renderHeader() { const h = document.getElementById('hdr'); if (h) h.outerHTML = this.header(); else if (!this.snap) this.render(); },
+  renderBody() { const b = document.getElementById('body'); if (b) b.innerHTML = this.body(); else this.render(); },
+  header() {
+    const me = this.meStaff();
+    const st = this.online === false ? `<span class="dot off"></span>Hauptgerät offline` : this.status === 'on' ? `<span class="dot on"></span>Live` : `<span class="dot wait"></span>Verbinde…`;
+    return `<header class="top" id="hdr"><div class="logo">📲</div><div class="ttl"><h1>${esc(this.snap ? this.snap.barName : 'Annahmestelle')}</h1><small>${me ? `Annahmestelle · <button class="who me" data-a="hswitch" style="font-size:12px;padding:2px 8px">${esc(me.emoji)} ${esc(me.name)} ✎</button>` : 'Annahmestelle'}</small></div><span class="pill">${st}</span></header>`;
+  },
+  body() {
+    const O = this.snap.orders, f = this.filter;
+    const groups = { open: O.filter(o => o.status === 'new' || o.status === 'prep'), ready: O.filter(o => o.status === 'ready'), done: O.filter(o => o.status === 'done' || o.status === 'cancel'), mine: O.filter(o => o.staff && o.staff.id === this.me && (o.status === 'prep' || o.status === 'ready')) };
+    let list = groups[f]; list = (f === 'open' || f === 'mine') ? list.sort((a, b) => a.ts - b.ts) : list.sort((a, b) => b.ts - a.ts).slice(0, 60);
+    const chip = (k, l) => `<button class="chip ${f === k ? 'on' : ''}" data-a="hfilter" data-v="${k}">${l}<span class="n">${groups[k].length}</span></button>`;
+    const alerts = O.filter(o => o.alert && !o.alertAck);
+    const banner = alerts.map(o => `<div class="alert ${o.alert}"><div class="aic">${o.alert === 'cancel' ? '❌' : '🙋'}</div><div class="flex1"><div style="font-weight:800">${o.alert === 'cancel' ? 'Vom Gast storniert!' : 'Storno-Anfrage – wird schon gemixt'}</div><div style="font-size:14px">#${pad2(o.num)} ${esc(o.name)} · ${o.items.map(i => `${i.qty}× ${esc(i.name)}`).join(', ')}</div></div><div class="abtns">${o.alert === 'request' ? `<button class="btn sm danger" data-a="hdo" data-x="reqCancel" data-id="${o.id}">Stornieren</button><button class="btn sm" data-a="hdo" data-x="ackAlert" data-id="${o.id}">Ablehnen</button>` : `<button class="btn sm" data-a="hdo" data-x="ackAlert" data-id="${o.id}">OK 👍</button>`}</div></div>`).join('');
+    const empty = { open: ['🍸', 'Alles erledigt!', 'Neue Bestellungen erscheinen hier automatisch – mit Ton.'], ready: ['⏳', 'Nichts zum Abholen', ''], done: ['📭', 'Noch nichts erledigt', ''], mine: ['🙌', 'Du hast gerade nichts', 'Tippe bei einer offenen Bestellung auf „Übernehmen“.'] }[f];
+    return `${!this.snap.open ? '<div class="warnbox" style="margin-bottom:12px">⛔ Bestellungen sind am Hauptgerät pausiert.</div>' : ''}${banner}
+      <div class="chips">${chip('open', '🔥 Offen')}${chip('mine', '🙋 Meine')}${chip('ready', '✅ Fertig')}${chip('done', '📦 Erledigt')}</div>
+      ${list.length ? `<div class="olist">${list.map(o => this.card(o)).join('')}</div>` : `<div class="empty"><div class="big">${empty[0]}</div><div style="font-size:19px;font-weight:700;color:var(--txt)">${empty[1]}</div><div>${empty[2]}</div></div>`}`;
+  },
+  card(o) {
+    const tag = { new: 'Neu', prep: 'In Arbeit', ready: 'Wartet', done: 'Abgeholt', cancel: o.cancelBy === 'guest' ? 'Vom Gast storniert' : 'Storniert' }[o.status];
+    const mine = o.staff && o.staff.id === this.me, busy = this.pending[o.id], c = this.confirm === o.id, menu = this.snap.menu;
+    let btns = '';
+    if (busy) btns = `<span class="muted" style="font-size:13px">⏳ wird gesendet…</span>`;
+    else if (o.status === 'new') btns = `<button class="btn sm danger" data-a="hdo" data-x="cancel" data-id="${o.id}">${c ? 'Wirklich?' : '✕'}</button><button class="btn sm warn" data-a="hdo" data-x="take" data-id="${o.id}">🙋 Übernehmen</button><button class="btn sm ok" data-a="hdo" data-x="st" data-st="ready" data-id="${o.id}">✓ Fertig</button>`;
+    else if (o.status === 'prep') btns = `<button class="btn sm danger" data-a="hdo" data-x="cancel" data-id="${o.id}">${c ? 'Wirklich?' : '✕'}</button>${!mine ? `<button class="btn sm" data-a="hdo" data-x="take" data-id="${o.id}">🙋 Ich</button>` : ''}<button class="btn sm ok" data-a="hdo" data-x="st" data-st="ready" data-id="${o.id}">✓ Fertig</button>`;
+    else if (o.status === 'ready') btns = `<button class="btn sm" data-a="hdo" data-x="st" data-st="prep" data-id="${o.id}">↩︎</button><button class="btn sm pri" data-a="hdo" data-x="st" data-st="done" data-id="${o.id}">👋 Abgeholt</button>`;
+    const sub = o.status === 'ready' ? `fertig ${ago(o.readyTs)}` : `${ago(o.ts)} · ${hhmm(o.ts)}`;
+    return `<div class="order st-${o.status} ${mine ? 'mine' : ''}">
+      <div class="o-top"><div class="o-num">#${String(o.num).padStart(2, '0')}</div><div class="flex1"><div class="o-name">${esc(o.name)}</div><div class="o-time">${sub}</div></div><span class="tag ${o.status}">${tag}</span></div>
+      <ul class="o-items">${o.items.map(i => { const m = menu.find(x => x.id === i.id) || menu.find(x => x.name === i.name), z = m ? ingr(m.desc).list : [], zt = z.length ? z.join(' · ') : (m && m.about ? '✨ ' + m.about : ''); return `<li><span class="q">${i.qty}×</span><span>${esc(i.emoji || '')} ${esc(i.name)}${zt && o.status !== 'done' && o.status !== 'cancel' ? `<div class="o-ing">${esc(zt)}</div>` : ''}</span></li>`; }).join('')}</ul>
+      ${o.note ? `<div class="o-note">📝 ${esc(o.note)}</div>` : ''}
+      ${o.alert === 'request' && !o.alertAck ? '<div class="o-warn">🙋 Gast möchte stornieren</div>' : ''}
+      ${o.staff ? `<div class="staffrow"><span class="who ${mine ? 'me' : ''}">${esc(o.staff.emoji)} ${mine ? 'Du' : esc(o.staff.name)}</span></div>` : (o.status === 'new' ? '<div class="staffrow"><span class="muted" style="font-size:13px">Noch niemand dran</span></div>' : '')}
+      <div class="o-foot"><span class="o-total">${o.total > 0 ? eur(o.total) : '🎁 Gratis'}</span>${btns}</div></div>`;
+  },
+  act(a, ds) {
+    if (a !== 'hdo' || ds.x !== 'cancel') this.confirm = null;
+    switch (a) {
+      case 'hpick': this.pick(ds.sid); break;
+      case 'hswitch': this.me = null; store.set('bk_helper_' + this.peer, null); this.render(); break;
+      case 'hfilter': this.filter = ds.v; this.renderBody(); break;
+      case 'hdo': {
+        if (ds.x === 'cancel' && this.confirm !== ds.id) { this.confirm = ds.id; this.renderBody(); break; }
+        this.confirm = null; unlockAudio();
+        this.send({ t: 'act', a: ds.x, id: ds.id, st: ds.st }).then(ok => { if (ok) { this.pending[ds.id] = true; this.renderBody(); setTimeout(() => { if (this.pending[ds.id]) { delete this.pending[ds.id]; this.renderBody(); toast('Keine Antwort vom Hauptgerät – ist es online?'); } }, 8000); } });
+        if (ds.x === 'take') toast('🙋 Du übernimmst');
+        break;
+      }
+    }
+  },
+  submit(f) {
+    if (f !== 'hname') return;
+    const v = (document.getElementById('h-name')?.value || '').trim().slice(0, 20); if (!v) { toast('Bitte deinen Namen eingeben'); return; }
+    const ex = this.snap.staff.find(x => x.name.toLowerCase() === v.toLowerCase()); if (ex) { this.pick(ex.id); return; }
+    this.pendingName = v; this.send({ t: 'act', a: 'addStaff', name: v }); this.render();
+  }
+};
+
 const hashBar = new URLSearchParams(location.hash.slice(1)).get('bar');
-const App = hashBar ? Guest : Bar;
+const hashHelper = new URLSearchParams(location.hash.slice(1)).get('helfer');
+const App = hashHelper ? Helper : hashBar ? Guest : Bar;
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || el.disabled) return; if (el.tagName === 'A') return; e.preventDefault(); if (el.dataset.a === 'install') { doInstall(); return; } if (el.dataset.a === 'notifOn') { enableNotif().then(r => { toast(r === 'granted' ? '🔔 Benachrichtigungen eingeschaltet' : r === 'denied' ? 'Blockiert – in den Einstellungen erlauben' : 'Nicht möglich'); App.render(); }); return; } if (el.dataset.a === 'notifTest') { notify('🔔 Test', 'Benachrichtigungen funktionieren.', { always: true, tag: 'bk-test' }); return; } App.act(el.dataset.a, el.dataset, el); });
 document.addEventListener('change', e => { const el = e.target.closest('[data-c]'); if (el && App.change) App.change(el.dataset.c, el); });
 document.addEventListener('submit', e => { const f = e.target.closest('[data-f]'); if (!f) return; e.preventDefault(); App.submit && App.submit(f.dataset.f); });
@@ -1515,7 +1721,7 @@ function resolveTag(tag) {
   tryNext();
 }
 const hashTag = new URLSearchParams(location.hash.slice(1)).get('t');
-if (hashTag && !hashBar) resolveTag(hashTag); else App.init(hashBar || undefined);
+if (hashTag && !hashBar && !hashHelper) resolveTag(hashTag); else App.init(hashBar || undefined);
 </script>
 </body>
 </html>
