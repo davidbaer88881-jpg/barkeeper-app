@@ -131,6 +131,12 @@ nav.bot button.on .ic{filter:none;transform:translateY(-1px) scale(1.1)}
 .nask p{margin:0 0 18px;color:var(--mut);font-size:14.5px;line-height:1.45}
 .nask .btn{width:100%;margin-top:8px}
 .nstat{display:flex;align-items:center;gap:10px}
+.nask .steps{display:grid;gap:8px;text-align:left;margin:0 0 16px}
+.nask .steps>div{display:block;line-height:1.5;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:14.5px}
+.nask .steps>div>b:first-child{width:24px;height:24px;margin-right:8px;vertical-align:middle;border-radius:50%;display:inline-grid;place-items:center;background:var(--grad);font-size:13px}
+.nask .steps>div.ok{border-color:rgba(34,197,94,.5)}
+.nask .steps>div.ok>b:first-child{background:#16a34a}
+.ios-share{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;background:#0a84ff;color:#fff;font-size:13px}
 .item .pr{font-weight:700;white-space:nowrap}
 .item.so .em,.item.so .nm,.item.so .pr{opacity:.4}
 .flex1{flex:1;min-width:0}
@@ -367,11 +373,14 @@ async function enableNotif() {
   if (!canNotify()) return 'none';
   let r = Notification.permission;
   if (r === 'default') { try { r = await Notification.requestPermission(); } catch { r = Notification.permission; } }
-  if (r === 'granted') { notify('🔔 Benachrichtigungen sind an', 'So sieht es aus, wenn sich etwas tut.', { always: true, tag: 'bk-test' }); }
+  if (r === 'granted') {
+    notify('🔔 Benachrichtigungen sind an', 'So sieht es aus, wenn sich etwas tut.', { always: true, tag: 'bk-test' });
+    try { if (App === Guest) Guest.refreshPush(false); else if (App === Helper) getPushSub(false).then(p => { Helper.push = p; Helper.hello(); }); } catch {}
+  }
   return r;
 }
 /* Abfrage beim Start: role = 'bar' | 'guest' */
-function askNotif(role) {
+function askNotif(role, onGranted) {
   const st = notifState(), key = 'bk_nask_' + role;
   if (document.querySelector('.nask')) return;
   if (st === 'granted' || st === 'denied' || st === 'none') return;
@@ -389,8 +398,51 @@ function askNotif(role) {
     if (b && b.dataset.n === 'on') {
       const r = await enableNotif();
       toast(r === 'granted' ? '🔔 Benachrichtigungen eingeschaltet' : r === 'denied' ? 'Blockiert – in den Browser-Einstellungen erlauben' : 'Nicht möglich auf diesem Gerät');
+      if (r === 'granted' && onGranted) try { onGranted(); } catch {}
     }
     try { sessionStorage.setItem(key, '1'); } catch {}
+    el.remove(); try { App.render(); } catch {}
+  });
+  document.body.appendChild(el);
+}
+/* Gäste beim Start: App installieren + Benachrichtigungen einschalten */
+function askSetup(force) {
+  if (document.querySelector('.nask')) return;
+  const st = notifState(), inst = isStandalone();
+  if (st === 'granted') { try { Guest.refreshPush(false); } catch {} if (inst || !isIOS) return; }
+  if (!force) { try { if (sessionStorage.getItem('bk_setup_skip')) return; } catch {} }
+  const iosBrowser = isIOS && !inst;
+  const el = document.createElement('div'); el.className = 'nask';
+  const draw = () => {
+    const s2 = notifState(), done = s2 === 'granted';
+    let html;
+    if (iosBrowser) {
+      html = `<div class="bell">📲</div><h3>Hol dir die App!</h3>
+        <p>Nur mit der App bekommst du auf dem iPhone eine <b>Benachrichtigung mit Ton</b>, sobald dein Getränk fertig ist – auch wenn das Handy in der Tasche ist.</p>
+        <div class="steps"><div><b>1</b> Unten auf <b>Teilen</b> <span class="ios-share">⬆︎</span> tippen</div><div><b>2</b> <b>„Zum Home-Bildschirm“</b> wählen</div><div><b>3</b> Die <b>Barkeeper-App</b> öffnen → Namen eingeben → <b>Mitteilungen erlauben</b></div></div>
+        <button class="btn pri" data-n="later">Verstanden 👍</button><button class="btn ghost" data-n="skip" style="font-size:13px;opacity:.75">Ohne App weiter (keine Benachrichtigung)</button>`;
+    } else {
+      html = `<div class="bell">🔔</div><h3>Nichts verpassen!</h3>
+        <p>Schalte Benachrichtigungen ein – dann <b>piept und vibriert</b> dein Handy, sobald dein Getränk fertig ist, auch wenn es gesperrt ist.</p>
+        <div class="steps">
+          <div class="${done ? 'ok' : ''}"><b>${done ? '✓' : '1'}</b> Benachrichtigungen ${done ? 'sind an' : 'einschalten'}</div>
+          ${inst ? '' : `<div class="${inst ? 'ok' : ''}"><b>2</b> App installieren <span class="muted" style="font-size:12px">(empfohlen)</span></div>`}
+        </div>
+        ${done ? '' : '<button class="btn pri" data-n="on">🔔 Benachrichtigungen einschalten</button>'}
+        ${!inst && deferredInstall ? '<button class="btn" data-n="install">📲 App installieren</button>' : ''}
+        ${!inst && !deferredInstall && !isIOS ? '<div class="hint" style="margin:4px 0 0">Installieren: im Browser-Menü ⋮ → „App installieren“ / „Zum Startbildschirm“</div>' : ''}
+        <button class="btn ghost" data-n="later">${done ? 'Fertig 👍' : 'Später'}</button>`;
+    }
+    el.innerHTML = `<div class="box">${html}</div>`;
+  };
+  draw();
+  el.addEventListener('click', async e => {
+    const b = e.target.closest('[data-n]'); if (!b) return;
+    e.stopPropagation(); e.preventDefault();
+    const n = b.dataset.n;
+    if (n === 'on') { const r = await enableNotif(); toast(r === 'granted' ? '🔔 Benachrichtigungen eingeschaltet' : r === 'denied' ? 'Blockiert – in den Einstellungen für diese Seite erlauben' : 'Nicht möglich auf diesem Gerät'); if (r === 'granted') await Guest.refreshPush(false); draw(); return; }
+    if (n === 'install') { await doInstall(); draw(); return; }
+    if (n === 'skip' || n === 'later') { try { sessionStorage.setItem('bk_setup_skip', '1'); } catch {} }
     el.remove(); try { App.render(); } catch {}
   });
   document.body.appendChild(el);
@@ -563,6 +615,25 @@ const normName = n => String(n || '').toLowerCase().replace(/ß/g, 'ss').normali
 function fillRecipes(menu) { let ch = false; (menu || []).forEach(m => { if (m && !String(m.desc || '').trim()) { const r = RECIPES[normName(m.name)]; if (r) { m.desc = r; ch = true; } } }); return ch; }
 /* Fester QR-Code: gedruckte Codes zeigen auf diesen Namen – die Bar meldet darunter, wo sie gerade erreichbar ist */
 const FIXED_TAG = 'davidbar';
+/* Echte Push-Benachrichtigungen (kommen auch bei gesperrtem Handy): Versand über eine kleine Server-Funktion */
+const PUSH_KEY = 'BOT8P8QNOK-WZGl98lJ4XEuWn85D6r4uf34SQsnxipiTCEZ43JdYtkcvH8C6n_7r4Ka5OB4rEyZQsdWpnbJ9J5k';
+const PUSH_URL = '';   // wird gesetzt, sobald der Push-Server läuft
+const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && canNotify();
+async function getPushSub(ask) {
+  try {
+    if (!canPush()) return null;
+    if (Notification.permission !== 'granted') { if (!ask) return null; if ((await Notification.requestPermission()) !== 'granted') return null; }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ud(PUSH_KEY) });
+    const j = sub.toJSON(); return j && j.endpoint ? { endpoint: j.endpoint, keys: j.keys } : null;
+  } catch { return null; }
+}
+const cleanSub = s => { try { if (!s || typeof s.endpoint !== 'string' || !/^https:\/\//.test(s.endpoint) || s.endpoint.length > 600 || !s.keys || typeof s.keys.p256dh !== 'string' || typeof s.keys.auth !== 'string') return null; return { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh.slice(0, 200), auth: s.keys.auth.slice(0, 60) } }; } catch { return null; } };
+async function sendPush(subs, msg) {
+  subs = (subs || []).map(cleanSub).filter(Boolean); if (!PUSH_URL || !subs.length) return null;
+  try { const r = await fetch(PUSH_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ subs }, msg)) }); return r.ok ? r.json() : null; } catch { return null; }
+}
 const BASE_URL = location.origin + location.pathname.replace(/[^/]*$/, '');
 const STATUS = { sending:'Wird gesendet…', new:'Eingegangen', prep:'Wird gemixt', ready:'Fertig – abholen!', done:'Abgeholt', cancel:'Storniert' };
 const EMOJIS = ['🍹','🍸','🍺','🍻','🍷','🥂','🥃','🍾','🧉','🍶','🥤','🧃','☕','💧','🍋','🍓','🍊','🥥','🍉','🔥','❄️','🌶️','🍫','🥨'];
@@ -632,6 +703,7 @@ const Bar = {
     if (!m || typeof m !== 'object' || typeof m.hid !== 'string') return;
     const hid = m.hid.replace(/[^a-z0-9-]/gi, '').slice(0, 30), st = this.S.staff.find(x => x.id === m.sid);
     this.helpers.set(hid, { sid: m.sid || null, ts: Date.now() });
+    if (m.push !== undefined) { const ps = cleanSub(m.push); this.S.helperPush = this.S.helperPush || {}; if (ps) this.S.helperPush[hid] = { sub: ps, ts: Date.now() }; else delete this.S.helperPush[hid]; store.set('bk_bar', this.S); }
     if (m.t === 'hello') { this.helperSync(); if (this.view === 'settings') safeRender(() => this.renderBody()); return; }
     if (m.t !== 'act') return;
     if (m.a === 'addStaff') {
@@ -790,6 +862,7 @@ const Bar = {
     if (!d || typeof d !== 'object' || typeof d.guestId !== 'string') return;
     const gid = d.guestId.replace(/[^a-z0-9-]/gi, '').slice(0, 40); if (!gid) return;
     const isNew = !this.guests.has(gid); this.guests.set(gid, Date.now());
+    if (d.push !== undefined) { const ps = cleanSub(d.push); this.S.pushSubs = this.S.pushSubs || {}; if (ps) this.S.pushSubs[gid] = ps; else delete this.S.pushSubs[gid]; store.set('bk_bar', this.S); }
     if (d.t === 'hello') { if (isNew) this.renderHeader(); this.sendOrders(gid); }
     else if (d.t === 'order') this.receiveOrder(gid, d.order);
     else if (d.t === 'review') this.receiveReview(gid, d.review);
@@ -815,6 +888,10 @@ const Bar = {
     const since = Date.now() - 12 * 3600e3;
     for (const g of new Set(this.S.orders.filter(o => o.ts > since).map(o => o.guestId))) if (this.S.gpub[g]) this.sendOrders(g);
   },
+  pushHelpers(o) {
+    const subs = Object.values(this.S.helperPush || {}).filter(h => h.ts > Date.now() - 12 * 3600e3).map(h => h.sub);
+    if (subs.length) sendPush(subs, { title: `🔔 Neue Bestellung #${pad2(o.num)}`, body: `${o.name}: ${o.items.map(i => `${i.qty}× ${i.name}`).join(', ')}`, tag: 'bk-o-' + o.id, url: this.helperUrl(), kind: 'new' });
+  },
   receiveOrder(gid, o) {
     if (!o || typeof o.id !== 'string') return;
     if (this.S.orders.some(x => x.id === o.id)) { this.sendOrders(gid); return; }
@@ -837,7 +914,7 @@ const Bar = {
     this.S.orders.push(order); this.aggAdd(order, 1);
     if (this.S.orders.length > 3000) this.S.orders = this.S.orders.slice(-3000);
     this.save(); this.broadcastInfo();
-    chime('new'); buzz([200, 80, 200]); toast(`🔔 Neue Bestellung von ${order.name}`); notify(`🔔 Neue Bestellung #${pad2(order.num)}`, `${order.name}: ${(order.items || []).map(i => `${i.qty}× ${i.name}`).join(', ')}`, { tag: 'bk-o-' + order.id }); flashTitle(`🔔 Neue Bestellung!`);
+    chime('new'); buzz([200, 80, 200]); toast(`🔔 Neue Bestellung von ${order.name}`); notify(`🔔 Neue Bestellung #${pad2(order.num)}`, `${order.name}: ${(order.items || []).map(i => `${i.qty}× ${i.name}`).join(', ')}`, { tag: 'bk-o-' + order.id }); flashTitle(`🔔 Neue Bestellung!`); this.pushHelpers(order);
     this.broadcastOrders();
     safeRender(() => this.render());
   },
@@ -871,6 +948,14 @@ const Bar = {
     o.status = st; if (st === 'ready') o.readyTs = Date.now(); if (st === 'prep') o.prepTs = Date.now();
     this.confirm = null; this.save(); this.broadcastOrders(); this.render();
     if (st === 'ready') toast(`✅ ${o.name} wurde benachrichtigt`);
+    const ps = (this.S.pushSubs || {})[o.guestId];
+    if (ps && (st === 'ready' || st === 'cancel')) {
+      const url = BASE_URL + '#bar=' + this.S.peerId + '&b=' + (this.S.broker || 0);
+      sendPush([ps], st === 'ready'
+        ? { title: '🍹 Dein Getränk ist fertig!', body: `#${pad2(o.num)} ${o.items.map(i => i.name).join(', ')} – hol es dir an der Bar ab.`, tag: 'bk-ready-' + o.id, url, sticky: true, kind: 'ready' }
+        : { title: '❌ Bestellung storniert', body: `#${pad2(o.num)} wurde storniert.`, tag: 'bk-c-' + o.id, url, kind: 'cancel' })
+        .then(r => { if (r && r.results && r.results[0] && r.results[0].gone) { delete this.S.pushSubs[o.guestId]; store.set('bk_bar', this.S); } });
+    }
   },
 
   /* --- Ansichten --- */
@@ -1245,6 +1330,8 @@ const Guest = {
     if (Object.values(this.G.orders).some(o => ['new', 'prep', 'ready', 'sending'].includes(o.status))) this.view = 'orders';
     this.render(); this.connect();
     setInterval(() => this.watchdog(), 4000);
+    if (this.G.name) setTimeout(() => askSetup(), 900);
+    if (notifState() === 'granted') this.refreshPush(false);
   },
   save() { store.set('bk_guest_' + this.barId, this.G); },
   async ensureKeys() { if (!this.G.kp) { try { this.G.kp = await CR.gen(); this.save(); } catch { this.cryptoFail = true; } } },
@@ -1284,7 +1371,8 @@ const Guest = {
       return true;
     } catch { return false; }
   },
-  hello() { this.pub({ t: 'hello' }); },
+  hello() { this.pub({ t: 'hello', push: this.G.push || null }); },
+  async refreshPush(ask) { const p = await getPushSub(ask); const ch = JSON.stringify(p) !== JSON.stringify(this.G.push || null); this.G.push = p; this.save(); if (ch) this.hello(); return p; },
   resend() {
     Object.values(this.G.orders).filter(o => o.status === 'sending').forEach(o => this.transmit(o));
     for (const [id, ts] of Object.entries(this.G.pendingCancel)) { if (Date.now() - ts > 15 * 60e3) delete this.G.pendingCancel[id]; else this.sendCancel(id); }
@@ -1568,7 +1656,7 @@ const Guest = {
       unlockAudio();
       const v = document.getElementById('g-name').value.trim();
       if (v.length < 2) { toast('Bitte gib deinen Namen ein'); return; }
-      this.G.name = v.slice(0, 30); this.editName = false; this.save(); this.render(); keepAwake(); setTimeout(() => askNotif('guest'), 500);
+      this.G.name = v.slice(0, 30); this.editName = false; this.save(); this.render(); keepAwake(); setTimeout(() => askSetup(), 500);
     }
   },
   input(el) { if (el.id === 'g-note') this.note = el.value; if (el.id === 'g-rcomment' && this.rv) this.rv.comment = el.value; }
@@ -1576,7 +1664,7 @@ const Guest = {
 
 /* ---------- Start ---------- */
 // Installierte Gast-App: ohne QR-Link wieder zur zuletzt besuchten Bar
-try { if (!location.hash && isStandalone() && !localStorage.getItem('bk_bar') && localStorage.getItem('bk_lastbar')) location.hash = localStorage.getItem('bk_lastbar'); } catch {}
+try { if (!location.hash && isStandalone() && !localStorage.getItem('bk_bar')) location.hash = localStorage.getItem('bk_lastbar') || ('t=' + FIXED_TAG); } catch {}
 /* ================================================================
    ANNAHMESTELLE (zweites Barkeeper-Handy)
    ================================================================ */
@@ -1610,7 +1698,7 @@ const Helper = {
     cl.on('error', () => {});
   },
   async send(obj) { try { if (!this.client || !this.client.connected) { toast('Keine Verbindung – gleich nochmal versuchen'); return false; } this.client.publish(this.topic('hin'), JSON.stringify({ t: 'hsec', e: await CR.enc(this.key, Object.assign({ hid: this.hid, sid: this.me }, obj)) }), { qos: 1 }); return true; } catch { return false; } },
-  hello() { if (this.key) this.send({ t: 'hello' }); },
+  hello() { if (this.key) this.send({ t: 'hello', push: this.push || null }); },
   async onSnap(d) {
     if (!d || d.t !== 'hsec' || !d.e) return;
     let s; try { s = await CR.dec(this.key, d.e); } catch { this.fatal('Dieser Link ist nicht mehr gültig. Lass dir vom Hauptgerät einen neuen schicken.'); return; }
@@ -1629,7 +1717,7 @@ const Helper = {
     this.seen = new Set([...(this.seen || []), ...newIds, ...s.orders.map(o => o.id)]);
     safeRender(() => this.render());
   },
-  pick(sid) { this.me = sid; store.set('bk_helper_' + this.peer, sid); unlockAudio(); keepAwake(); this.hello(); this.render(); setTimeout(() => askNotif('bar'), 600); },
+  pick(sid) { this.me = sid; store.set('bk_helper_' + this.peer, sid); unlockAudio(); keepAwake(); this.render(); this.hello(); getPushSub(false).then(p => { if (p) { this.push = p; this.hello(); } }); setTimeout(() => askNotif('bar', () => getPushSub(false).then(p => { this.push = p; this.hello(); })), 600); },
   meStaff() { return this.snap && this.snap.staff.find(x => x.id === this.me); },
   render() {
     if (this.err) { app.innerHTML = `<div class="splash"><div class="logo">📲</div><h1>Annahme<span class="gradtxt">stelle</span></h1><div class="warnbox" style="max-width:360px">${esc(this.err)}</div><button class="btn" onclick="location.reload()">🔄 Neu laden</button></div>`; return; }

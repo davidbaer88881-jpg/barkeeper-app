@@ -1,5 +1,5 @@
 /* Barkeeper – Service Worker: macht die App installierbar und startet sie auch bei wackeligem Netz */
-const CACHE = 'barkeeper-v7';
+const CACHE = 'barkeeper-v8';
 const CORE = ['./', './index.html', './karte.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -38,5 +38,18 @@ self.addEventListener('notificationclick', e => {
     const c = cs.find(x => x.url.split('#')[0] === url.split('#')[0]) || cs[0];
     if (c) return c.focus().catch(() => self.clients.openWindow(url));
     return self.clients.openWindow(url);
+  }));
+});
+
+// Echte Push-Nachricht vom Server (kommt auch, wenn die App geschlossen oder das Handy gesperrt ist)
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'Barkeeper', body: e.data ? e.data.text() : '' }; }
+  const title = d.title || 'Barkeeper';
+  e.waitUntil(self.registration.showNotification(title, {
+    body: d.body || '', tag: d.tag || 'bk', renotify: true, requireInteraction: !!d.sticky,
+    icon: './icon-192.png', badge: './icon-192.png',
+    vibrate: d.kind === 'ready' ? [500, 150, 500, 150, 900] : [200, 80, 200],
+    data: { url: d.url || './' }
   }));
 });
