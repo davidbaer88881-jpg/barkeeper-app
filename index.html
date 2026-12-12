@@ -617,7 +617,7 @@ function fillRecipes(menu) { let ch = false; (menu || []).forEach(m => { if (m &
 const FIXED_TAG = 'davidbar';
 /* Echte Push-Benachrichtigungen (kommen auch bei gesperrtem Handy): Versand über eine kleine Server-Funktion */
 const PUSH_KEY = 'BOT8P8QNOK-WZGl98lJ4XEuWn85D6r4uf34SQsnxipiTCEZ43JdYtkcvH8C6n_7r4Ka5OB4rEyZQsdWpnbJ9J5k';
-const PUSH_URL = '';   // wird gesetzt, sobald der Push-Server läuft
+const PUSH_URL = 'https://jrbfbvlwngvjzddfuesu.supabase.co/functions/v1/barkeeper-push';
 const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && canNotify();
 async function getPushSub(ask) {
   try {
