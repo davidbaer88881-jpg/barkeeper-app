@@ -342,11 +342,12 @@ function chime(kind) {
   notes.forEach((f, i) => {
     const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + i * 0.13;
     o.type = kind === 'cancel' ? 'square' : 'triangle'; o.frequency.value = f;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(kind === 'cancel' ? 0.18 : 0.35, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(kind === 'cancel' ? 0.18 : kind === 'ready' ? 0.6 : 0.35, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
     o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.55);
   });
 }
 const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch {} };
+document.addEventListener('pointerdown', () => unlockAudio(), { passive: true });   // Ton nach dem ersten Antippen freischalten
 let wakeLock = null;
 async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch {} }
 let baseTitle = document.title, flashT = null;
@@ -1333,7 +1334,7 @@ const Guest = {
   },
   transmit(o) { this.pub({ t: 'order', order: { id: o.id, name: o.name, note: o.note, items: o.items.map(i => ({ id: i.id, qty: i.qty })) } }); },
   celebrate(o) {
-    this.ready = o; notify('🍹 Dein Drink ist fertig!', `Bestellung #${pad2(o.num)} – hol ihn dir an der Bar ab.`, { tag: 'bk-ready-' + o.id, vibrate: [400, 120, 400, 120, 700], sticky: true }); chime('ready'); buzz([400, 120, 400, 120, 700]); flashTitle('🍹 Dein Drink ist fertig!'); confetti();
+    this.ready = o; notify('🍹 Dein Drink ist fertig!', `Bestellung #${pad2(o.num)} – hol ihn dir an der Bar ab.`, { tag: 'bk-ready-' + o.id, vibrate: [400, 120, 400, 120, 700], sticky: true }); this.ringStart(); flashTitle('🍹 Dein Drink ist fertig!'); confetti();
   },
   cartItems() {
     if (!this.info) return [];
@@ -1506,6 +1507,17 @@ const Guest = {
       <button class="btn pri lg block sec" data-a="sendReview" ${r.stars ? '' : 'disabled'}>⭐ Bewertung abschicken</button>
     </div>`;
   },
+  /* Pager: piept & vibriert wiederholt, bis der Gast „Bin unterwegs“ tippt (max. ca. 2 Minuten) */
+  ringStart() {
+    this.ringStop(); this.ringN = 0;
+    const ring = () => {
+      if (!this.ready || this.ringN >= 35) { this.ringStop(); return; }
+      this.ringN++; unlockAudio(); chime('ready'); buzz([500, 150, 500, 150, 900]);
+    };
+    ring(); this.ringT = setInterval(ring, 3500);
+    if (!this.visHook) { this.visHook = true; document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && this.ready) { if (!this.ringT) { this.ringN = 0; this.ringStart(); } } }); }
+  },
+  ringStop() { clearInterval(this.ringT); this.ringT = null; try { navigator.vibrate && navigator.vibrate(0); } catch {} },
   readyOverlay() {
     const o = this.ready;
     return `<div class="overlay"><div class="gl">🍹</div><h2>Dein Drink ist <span style="color:var(--green)">fertig!</span></h2>
@@ -1525,7 +1537,7 @@ const Guest = {
       case 'closeCart': this.cartOpen = false; this.render(); break;
       case 'order': this.placeOrder(); break;
       case 'editName': this.editName = true; this.render(); break;
-      case 'closeReady': this.ready = null; this.render(); break;
+      case 'closeReady': this.ringStop(); this.ready = null; this.render(); break;
       case 'gcancel': {
         const o = this.G.orders[ds.id]; if (!o) return;
         if (this.cconfirm !== ds.id) { this.cconfirm = ds.id; this.render(); setTimeout(() => { if (this.cconfirm === ds.id) { this.cconfirm = null; safeRender(() => this.render()); } }, 4000); return; }
