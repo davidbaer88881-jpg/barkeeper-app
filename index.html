@@ -420,6 +420,7 @@ function askSetup(force) {
       html = `<div class="bell">📲</div><h3>Hol dir die App!</h3>
         <p>Nur mit der App bekommst du auf dem iPhone eine <b>Benachrichtigung mit Ton</b>, sobald dein Getränk fertig ist – auch wenn das Handy in der Tasche ist.</p>
         <div class="steps"><div><b>1</b> Unten auf <b>Teilen</b> <span class="ios-share">⬆︎</span> tippen</div><div><b>2</b> <b>„Zum Home-Bildschirm“</b> wählen</div><div><b>3</b> Die <b>Barkeeper-App</b> öffnen → Namen eingeben → <b>Mitteilungen erlauben</b></div></div>
+        <div class="hint" style="margin:-6px 0 14px">🔔 Mit der App auf dem Home-Bildschirm <b>klingelt dein iPhone</b>, sobald dein Getränk fertig ist – auch wenn es gesperrt ist.</div>
         <button class="btn pri" data-n="later">Verstanden 👍</button><button class="btn ghost" data-n="skip" style="font-size:13px;opacity:.75">Ohne App weiter (keine Benachrichtigung)</button>`;
     } else {
       html = `<div class="bell">🔔</div><h3>Nichts verpassen!</h3>
@@ -430,6 +431,7 @@ function askSetup(force) {
         </div>
         ${done ? '' : '<button class="btn pri" data-n="on">🔔 Benachrichtigungen einschalten</button>'}
         ${!inst && deferredInstall ? '<button class="btn" data-n="install">📲 App installieren</button>' : ''}
+        ${!inst ? '<div class="hint" style="margin:6px 0 0">🔔 Mit der App auf dem Startbildschirm <b>klingelt dein Handy</b>, sobald dein Getränk fertig ist.</div>' : ''}
         ${!inst && !deferredInstall && !isIOS ? '<div class="hint" style="margin:4px 0 0">Installieren: im Browser-Menü ⋮ → „App installieren“ / „Zum Startbildschirm“</div>' : ''}
         <button class="btn ghost" data-n="later">${done ? 'Fertig 👍' : 'Später'}</button>`;
     }
@@ -1500,7 +1502,7 @@ const Guest = {
       ${podiumHtml(rk.top3, x => byName(x.n) ? `data-a="drinkInfo" data-id="${byName(x.n)}"` : '')}
       <div class="cat-h">🔥 Am beliebtesten</div>
       <div class="ranks">${pops.map(([ic, l, li]) => `<div class="rcard mini" ${li && li[0] && byName(li[0].n) ? `data-a="drinkInfo" data-id="${byName(li[0].n)}" style="cursor:pointer"` : ''}><div class="k">${ic} ${l}</div>${li && li[0] ? `<div class="pe">${esc(li[0].e || '🍹')}</div><div class="nm">${esc(li[0].n)}</div><div class="q">${li[0].q}× bestellt</div>` : '<div class="q" style="margin-top:10px">–</div>'}</div>`).join('')}</div>` : '';
-    return `<div class="chips">${cats.map(c => `<button class="chip ${this.cat === c ? 'on' : ''}" data-a="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>${hl}${body}${isStandalone() ? '' : `<div class="installbox" style="margin-top:26px">${installBtn()}</div>`}`;
+    return `<div class="chips">${cats.map(c => `<button class="chip ${this.cat === c ? 'on' : ''}" data-a="cat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>${hl}${body}${isStandalone() ? '' : `<div class="installbox" style="margin-top:26px">${installBtn()}<div class="hint" style="margin:6px 0 0;text-align:center">🔔 Zum Home-Bildschirm hinzufügen – dann klingelt dein Handy, sobald dein Getränk fertig ist.</div></div>`}`;
   },
   ordersView() {
     const list = Object.values(this.G.orders).sort((a, b) => b.ts - a.ts);
