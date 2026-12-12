@@ -14,8 +14,11 @@
 <title>Barkeeper</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="./mqtt.min.js"></script>
+<script src="./qrcode.js"></script>
+<script>/* Falls die eigenen Dateien nicht laden: Ersatz vom CDN */
+if (typeof mqtt === 'undefined') document.write('<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"><\/script>');
+if (typeof qrcode === 'undefined') document.write('<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"><\/script>');</script>
 <style>
 :root{
   --bg:#0a0612;--card:rgba(255,255,255,.055);--card2:rgba(255,255,255,.09);--line:rgba(255,255,255,.1);
@@ -1793,7 +1796,7 @@ const Helper = {
   fatal(msg) { this.err = msg; this.render(); },
   topic(x) { return `bk/${this.peer}/${x}`; },
   connect() {
-    if (typeof mqtt === 'undefined') { this.fatal('Keine Internetverbindung?'); return; }
+    if (typeof mqtt === 'undefined') { this.fatal('Verbindung konnte nicht aufgebaut werden. Bitte die Seite neu laden – am besten in Safari oder Chrome öffnen (nicht im WhatsApp-Browser).'); return; }
     const cl = this.client = mqtt.connect(BROKERS[this.broker], { clientId: 'bkh-' + this.hid + '-' + uid(4), clean: true, keepalive: 30, reconnectPeriod: 2500, connectTimeout: 10000 });
     cl.on('connect', () => { this.status = 'on'; cl.subscribe([this.topic('hout'), this.topic('status')], { qos: 1 }); this.hello(); this.renderHeader(); });
     cl.on('message', (t, m) => {

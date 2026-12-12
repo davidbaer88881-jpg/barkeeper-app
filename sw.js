@@ -1,6 +1,6 @@
 /* Barkeeper – Service Worker: macht die App installierbar und startet sie auch bei wackeligem Netz */
-const CACHE = 'barkeeper-v11';
-const CORE = ['./', './index.html', './karte.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const CACHE = 'barkeeper-v12';
+const CORE = ['./', './index.html', './karte.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './mqtt.min.js', './qrcode.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).catch(() => {}).then(() => self.skipWaiting()));
