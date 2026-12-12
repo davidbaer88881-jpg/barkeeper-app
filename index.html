@@ -686,6 +686,31 @@ const Bar = {
     if (this.hkeyFor !== this.S.helperKey) { this.hkey = await aesKey(b64ud(this.S.helperKey)); this.hkeyFor = this.S.helperKey; }
     return this.hkey;
   },
+  /* --- Umzug auf ein anderes Gerät --- */
+  moveUrl() { return this.move ? BASE_URL + '#umzug=' + this.S.peerId + '&b=' + (this.S.broker || 0) + '&t=' + this.move.tid + '&k=' + this.move.k : ''; },
+  async moveStart() {
+    await this.helperKey();   // damit dieses Gerät danach als Annahmestelle weitermachen kann
+    const raw = crypto.getRandomValues(new Uint8Array(16));
+    this.move = { tid: uid(10), k: b64u(raw), key: await aesKey(raw), until: Date.now() + 30 * 60e3, state: 'wait' };
+    if (this.client && this.client.connected) this.client.subscribe(this.topic('mv/' + this.move.tid + '/req'), { qos: 1 });
+    this.renderBody();
+  },
+  async onMove(t, msg) {
+    const m = this.move; if (!m || t !== this.topic('mv/' + m.tid + '/req')) return false;
+    if (Date.now() > m.until) { toast('Umzugs-Link abgelaufen – neuen erstellen'); this.move = null; this.renderBody(); return true; }
+    let d; try { d = await CR.dec(m.key, JSON.parse(msg.toString()).e); } catch { return true; }
+    if (!d) return true;
+    if (d.t === 'req') {
+      const data = JSON.parse(JSON.stringify(this.S)); delete data.movedAt;
+      this.pub('mv/' + m.tid + '/data', { e: await CR.enc(m.key, { t: 'data', S: data }) });
+      m.state = 'sent'; this.renderBody(); toast('📦 Bar wird übertragen …');
+    } else if (d.t === 'done') {
+      this.move = null; this.S.movedAt = Date.now(); this.save();
+      try { this.client.end(true); } catch {} this.client = null; this.started = false;
+      toast('✅ Umzug fertig – die Bar läuft jetzt auf dem anderen Gerät'); this.render();
+    }
+    return true;
+  },
   helperUrl() { return BASE_URL + '#helfer=' + this.S.peerId + '&b=' + (this.S.broker || 0) + '&k=' + (this.S.helperKey || ''); },
   helperSyncSoon() { if (!this.S.helperKey) return; clearTimeout(this.hTimer); this.hTimer = setTimeout(() => this.helperSync(), 120); },
   async helperSync() {
@@ -840,12 +865,12 @@ const Bar = {
     cl.on('connect', () => {
       if (this.client !== cl) return;
       this.status = 'on'; this._everOn = true; this.renderHeader();
-      cl.subscribe(this.topic('in'), { qos: 1 }); cl.subscribe(this.topic('hin'), { qos: 1 });
+      cl.subscribe(this.topic('in'), { qos: 1 }); cl.subscribe(this.topic('hin'), { qos: 1 }); if (this.move) cl.subscribe(this.topic('mv/' + this.move.tid + '/req'), { qos: 1 });
       cl.publish(this.topic('status'), 'online', { retain: true, qos: 1 });
       if (this.S.fixedQR !== false) cl.publish('bk/alias/' + FIXED_TAG, JSON.stringify({ id: this.S.peerId, b: this.S.broker || 0, at: Date.now() }), { retain: true, qos: 1 });
       this.broadcastInfo(); this.broadcastOrders(); this.broadcastReviews(); this.helperSync();
     });
-    cl.on('message', (t, msg) => { if (this.client !== cl) return; try { if (t === this.topic('in')) this.onRaw(JSON.parse(msg.toString())); else if (t === this.topic('hin')) this.onHelper(JSON.parse(msg.toString())); } catch {} });
+    cl.on('message', (t, msg) => { if (this.client !== cl) return; try { if (t === this.topic('in')) this.onRaw(JSON.parse(msg.toString())); else if (t === this.topic('hin')) this.onHelper(JSON.parse(msg.toString())); else if (t.includes('/mv/')) this.onMove(t, msg); } catch {} });
     cl.on('reconnect', () => { if (this.client === cl) { this.status = 'wait'; this.renderHeader(); } });
     cl.on('offline', () => { if (this.client === cl) { this.status = 'wait'; this.renderHeader(); } });
     cl.on('error', () => {});
@@ -962,6 +987,14 @@ const Bar = {
 
   /* --- Ansichten --- */
   render() {
+    if (this.S.movedAt && !this.started) {
+      app.innerHTML = `<div class="splash"><div class="logo">📦</div><h1>Bar ist <span class="gradtxt">umgezogen</span></h1>
+        <div class="muted" style="max-width:360px">„${esc(this.S.barName)}“ läuft seit ${new Date(this.S.movedAt).toLocaleString('de-DE', {dateStyle:'short', timeStyle:'short'})} auf einem anderen Gerät. Damit sich die beiden nicht in die Quere kommen, ist sie hier pausiert.</div>
+        ${this.S.helperKey ? `<a class="btn pri lg" href="${esc(this.helperUrl())}" onclick="setTimeout(()=>location.reload(),50)">📲 Hier als Annahmestelle weitermachen</a>` : ''}
+        <button class="btn" data-a="unmove">Bar wieder auf diesem Gerät öffnen</button>
+        <div class="hint">Nur nutzen, wenn das andere Gerät nicht mehr als Hauptgerät läuft.</div></div>`;
+      return;
+    }
     if (!this.started) {
       app.innerHTML = `<div class="splash">
         <div class="logo">🍸</div>
@@ -1158,6 +1191,16 @@ const Bar = {
         <div class="row sec" style="justify-content:space-between"><div><div style="font-weight:700">👀 Gäste sehen ihren Barkeeper</div><div class="hint" style="margin:0">Name und Symbol erscheinen bei der Bestellung des Gasts</div></div><button class="tgl ${this.S.showStaff ? 'on' : ''}" data-a="toggleShowStaff"></button></div>
         <div class="hint">${this.S.staff.length > 1 ? 'Bei jeder Bestellung wählst du beim Mixen aus, wer sie übernimmt.' : this.S.staff.length === 1 ? 'Mit einem Barkeeper wird er automatisch eingetragen. Ab zwei Barkeepern wählst du bei jeder Bestellung aus, wer sie übernimmt.' : 'Ab zwei Barkeepern wählst du bei jeder Bestellung aus, wer sie übernimmt.'}</div>
       </div>
+      <div class="cat-h">📦 Auf anderes Gerät umziehen</div>
+      <div class="card">
+        <div style="font-weight:700">Diese Bar auf ein Tablet o. Ä. holen</div>
+        <div class="hint" style="margin:2px 0 10px">Karte, Bestellungen, Statistik, Team, QR-Code – alles wird 1:1 übertragen. Danach ist das andere Gerät das Hauptgerät und dieses hier pausiert (oder wird Annahmestelle).</div>
+        ${this.move ? `<div class="hqr">${typeof qrcode !== 'undefined' ? qrSvg(this.moveUrl()) : ''}</div><div class="hint" style="text-align:center;margin:0 0 6px">Mit dem Tablet scannen – oder Link aufs Tablet schicken:</div>
+          <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn pri" style="flex:1" data-a="shareMove">📤 Link teilen</button><button class="btn" data-a="copyMove">🔗 Kopieren</button></div>
+          <div class="hlink">${esc(this.moveUrl())}</div>
+          <div class="hint" style="margin:8px 0 0">⏳ Gültig 30 Minuten · dieses Gerät muss dabei offen bleiben${this.move.state === 'sent' ? ' · <b>✅ übertragen</b>' : ''}</div>`
+        : `<button class="btn pri block" data-a="moveStart">📦 Umzugs-Link erstellen</button>`}
+      </div>
       <div class="cat-h">📲 Zweite Annahmestelle</div>
       <div class="card">
         <div style="font-weight:700">Weiteres Handy als Annahmestelle</div>
@@ -1208,6 +1251,10 @@ const Bar = {
         this.setStatus(ds.id, ds.st); break;
       }
       case 'pickStaff': this.pick = { id: ds.id, st: null }; this.render(); break;
+      case 'moveStart': this.moveStart(); break;
+      case 'copyMove': navigator.clipboard?.writeText(this.moveUrl()).then(() => toast('🔗 Link kopiert'), () => toast('Kopieren nicht möglich')); break;
+      case 'shareMove': { const url = this.moveUrl(); if (navigator.share) navigator.share({ title: 'Barkeeper – Umzug', text: `Bar „${this.S.barName}“ auf dieses Gerät holen`, url }).catch(() => {}); else navigator.clipboard?.writeText(url).then(() => toast('🔗 Link kopiert')); break; }
+      case 'unmove': delete this.S.movedAt; this.save(); this.render(); break;
       case 'helperLink': this.helperKey().then(() => { this.showHelperLink = true; this.helperSync(); this.renderBody(); }); break;
       case 'copyHelper': navigator.clipboard?.writeText(this.helperUrl()).then(() => toast('🔗 Link kopiert'), () => toast('Kopieren nicht möglich')); break;
       case 'shareHelper': { const url = this.helperUrl(); if (navigator.share) navigator.share({ title: 'Barkeeper – Annahmestelle', text: `Hilf mit an der Bar „${this.S.barName}“ 🍸`, url }).catch(() => {}); else navigator.clipboard?.writeText(url).then(() => toast('🔗 Link kopiert')); break; }
@@ -1794,9 +1841,60 @@ const Helper = {
   }
 };
 
+/* ================================================================
+   UMZUG: Bar vom alten Gerät auf dieses holen
+   ================================================================ */
+const Mover = {
+  init() {
+    const p = new URLSearchParams(location.hash.slice(1));
+    this.peer = String(p.get('umzug') || '').replace(/[^a-z0-9-]/gi, '').slice(0, 40);
+    this.broker = Math.min(BROKERS.length - 1, Math.max(0, parseInt(p.get('b')) || 0));
+    this.tid = String(p.get('t') || '').replace(/[^a-z0-9]/gi, '').slice(0, 20); this.k = String(p.get('k') || '');
+    const ex = store.get('bk_bar', null); this.existing = ex && ex.peerId !== this.peer ? ex : null;
+    this.state = 'ask'; this.render();
+  },
+  render() {
+    const box = (logo, h, body) => { app.innerHTML = `<div class="splash"><div class="logo">${logo}</div><h1>${h}</h1>${body}</div>`; };
+    if (!this.peer || !this.tid || !this.k) return box('⚠️', 'Link <span class="gradtxt">unvollständig</span>', '<div class="muted">Bitte am alten Gerät einen neuen Umzugs-Link erstellen.</div>');
+    if (this.state === 'ask') return box('📦', 'Bar <span class="gradtxt">hierher holen</span>', `<div class="muted" style="max-width:360px">Die komplette Bar (Karte, Bestellungen, Statistik, Team) wird vom alten Gerät auf dieses übertragen. Danach ist <b>dieses Gerät das Hauptgerät</b>.</div>
+      ${this.existing ? `<div class="warnbox" style="max-width:360px">Auf diesem Gerät gibt es schon eine Bar („${esc(this.existing.barName)}“). Sie wird dabei <b>ersetzt</b>.</div>` : ''}
+      <button class="btn pri lg" onclick="Mover.go()">📦 Jetzt übertragen</button><div class="hint">Das alte Gerät muss dabei offen sein.</div>`);
+    if (this.state === 'busy') return box('📡', 'Übertrage <span class="gradtxt">…</span>', '<div class="muted">Verbinde mit dem alten Gerät – einen Moment.</div>');
+    if (this.state === 'fail') return box('😕', 'Hat nicht <span class="gradtxt">geklappt</span>', `<div class="muted" style="max-width:360px">${esc(this.err || 'Keine Antwort vom alten Gerät.')} Ist dort die Barkeeper-App offen und der Link noch keine 30 Minuten alt?</div><button class="btn pri" onclick="Mover.go()">🔄 Nochmal versuchen</button>`);
+  },
+  async go() {
+    if (typeof mqtt === 'undefined') { this.err = 'Keine Internetverbindung.'; this.state = 'fail'; this.render(); return; }
+    this.state = 'busy'; this.render();
+    try { this.key = await aesKey(b64ud(this.k)); } catch { this.err = 'Ungültiger Link.'; this.state = 'fail'; this.render(); return; }
+    const T = x => `bk/${this.peer}/mv/${this.tid}/${x}`;
+    try { this.cl && this.cl.end(true); } catch {}
+    const cl = this.cl = mqtt.connect(BROKERS[this.broker], { clientId: 'bkm-' + uid(10), clean: true, connectTimeout: 10000, reconnectPeriod: 2000 });
+    const timer = setTimeout(() => { if (this.state === 'busy') { this.state = 'fail'; this.render(); try { cl.end(true); } catch {} } }, 20000);
+    const ask = async () => { if (this.state === 'busy' && cl.connected) cl.publish(T('req'), JSON.stringify({ e: await CR.enc(this.key, { t: 'req', at: Date.now() }) }), { qos: 1 }); };
+    cl.on('connect', () => { cl.subscribe(T('data'), { qos: 1 }); setTimeout(ask, 400); });
+    const rep = setInterval(() => { if (this.state !== 'busy') clearInterval(rep); else ask(); }, 3500);
+    cl.on('message', async (t, m) => {
+      if (t !== T('data')) return;
+      let d; try { d = await CR.dec(this.key, JSON.parse(m.toString()).e); } catch { return; }
+      if (!d || d.t !== 'data' || !d.S || d.S.peerId !== this.peer) return;
+      if (this.state !== 'busy') return;
+      clearTimeout(timer); this.state = 'saving';
+      const S = d.S; S.started = false; delete S.movedAt;
+      store.set('bk_bar', S);
+      cl.publish(T('req'), JSON.stringify({ e: await CR.enc(this.key, { t: 'done' }) }), { qos: 1 }, () => {
+        try { cl.end(); } catch {}
+        app.innerHTML = `<div class="splash"><div class="logo">✅</div><h1>Umzug <span class="gradtxt">fertig!</span></h1><div class="muted">„${esc(S.barName)}“ ist jetzt auf diesem Gerät.</div></div>`;
+        setTimeout(() => { location.replace(BASE_URL); setTimeout(() => location.reload(), 100); }, 1500);
+      });
+    });
+    cl.on('error', () => {});
+  }
+};
+
 const hashBar = new URLSearchParams(location.hash.slice(1)).get('bar');
+const hashMove = new URLSearchParams(location.hash.slice(1)).get('umzug');
 const hashHelper = new URLSearchParams(location.hash.slice(1)).get('helfer');
-const App = hashHelper ? Helper : hashBar ? Guest : Bar;
+const App = hashMove ? Mover : hashHelper ? Helper : hashBar ? Guest : Bar;
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || el.disabled) return; if (el.tagName === 'A') return; e.preventDefault(); if (el.dataset.a === 'install') { doInstall(); return; } if (el.dataset.a === 'notifOn') { enableNotif().then(r => { toast(r === 'granted' ? '🔔 Benachrichtigungen eingeschaltet' : r === 'denied' ? 'Blockiert – in den Einstellungen erlauben' : 'Nicht möglich'); App.render(); }); return; } if (el.dataset.a === 'notifTest') { notify('🔔 Test', 'Benachrichtigungen funktionieren.', { always: true, tag: 'bk-test' }); return; } App.act(el.dataset.a, el.dataset, el); });
 document.addEventListener('change', e => { const el = e.target.closest('[data-c]'); if (el && App.change) App.change(el.dataset.c, el); });
 document.addEventListener('submit', e => { const f = e.target.closest('[data-f]'); if (!f) return; e.preventDefault(); App.submit && App.submit(f.dataset.f); });
@@ -1823,7 +1921,7 @@ function resolveTag(tag) {
   tryNext();
 }
 const hashTag = new URLSearchParams(location.hash.slice(1)).get('t');
-if (hashTag && !hashBar && !hashHelper) resolveTag(hashTag); else App.init(hashBar || undefined);
+if (hashTag && !hashBar && !hashHelper && !hashMove) resolveTag(hashTag); else App.init(hashBar || undefined);
 </script>
 </body>
 </html>
