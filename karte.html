@@ -41,10 +41,10 @@ button{width:100%;margin-top:16px;padding:17px;border:0;border-radius:18px;font:
 <script>
 "use strict";
 const MENU = [
-  ['Ohne Alkohol', '🌅', 'Virgin Sunrise', 'Orangensaft, Grenadine'],
-  ['Ohne Alkohol', '🌿', 'Virgin Mojito', 'Limette, frische Minze, brauner Zucker, Sprudelwasser'],
+  ['Ohne Alkohol', '🌅', 'Virgin Sunrise', 'Orangensaft, Zitronensaft, Grenadine'],
+  ['Ohne Alkohol', '🌿', 'Virgin Mojito', 'Limette, brauner Zucker, frische Minze, Ginger Ale, Sprudelwasser'],
   ['Ohne Alkohol', '🍹', 'Florida', 'Orangensaft, Ananassaft, Grapefruitsaft, Zitronensaft, Grenadine'],
-  ['Ohne Alkohol', '🥥', 'Coconut by Feli', 'Coconut Kiss: Ananassaft, Sahne, Kokosnuss'],
+  ['Ohne Alkohol', '🥥', 'Coconut by Feli', 'Coconut Kiss: Ananassaft, Orangensaft, Kokossirup, Sahne, Grenadine'],
   ['Ohne Alkohol', '🍀', 'Lucky Charm', '', 'Überrasch mich mit einem alkoholfreien Cocktail oder Getränk'],
   ['Mit Alkohol', '🍊', 'Vodka O', 'Vodka, Orangensaft'],
   ['Mit Alkohol', '🧊', 'Crystal Kiss', 'Vodka, Sprite'],
@@ -52,8 +52,8 @@ const MENU = [
   ['Mit Alkohol', '🌙', 'Midnight Affair', 'Vodka, Cola'],
   ['Mit Alkohol', '🌸', 'Cherry Blossom', 'Kirschlikör, Sprite'],
   ['Mit Alkohol', '🍒', 'Cherry Noir', 'Kirschlikör, Cola'],
-  ['Mit Alkohol', '🍃', 'Mojito', 'weißer Rum, Limette, brauner Zucker, frische Minze'],
-  ['Mit Alkohol', '🫐', 'Wildberry Lillet', 'Lillet Blanc, Wild-Berry-Limo, gefrorene Beeren'],
+  ['Mit Alkohol', '🍃', 'Mojito', 'weißer Rum, Limette, brauner Zucker, frische Minze, Sprudelwasser'],
+  ['Mit Alkohol', '🫐', 'Wildberry Lillet', 'Lillet Blanc, Schweppes Wild Berry, gefrorene Beeren'],
   ['Mit Alkohol', '🥃', 'Little Trouble', '', 'Klopfer oder Shot nach Wahl – beeil dich, die Klopfer sind begrenzt!'],
   ['Mit Alkohol', '💎', 'Hidden Treasure', '', 'Überrasch mich mit einem alkoholhaltigen Cocktail oder einer Mische'],
   ['Mit Alkohol', '🌠', 'Make a Wish', '', 'Eine Mische nach Wahl'],
@@ -82,7 +82,7 @@ document.getElementById('go').addEventListener('click', () => {
     if (!S || typeof S !== 'object' || !Array.isArray(S.orders)) {
       S = { barName: 'Neon Bar', peerId: null, open: true, happy: 0, free: false, counter: { day: '', n: 0 }, orders: [] };
     }
-    S.menu = MENU.map(([cat, emoji, name, desc, about]) => ({ id: 'd-' + uid(), cat, emoji, name, price: 0, desc, about: about || '', soldOut: false })); S.menuV = 3;
+    S.menu = MENU.map(([cat, emoji, name, desc, about]) => ({ id: 'd-' + uid(), cat, emoji, name, price: 0, desc, about: about || '', soldOut: false })); S.menuV = 4;
     if (document.getElementById('free').checked) S.free = true;
     localStorage.setItem('bk_bar', JSON.stringify(S));
     msg.innerHTML = '<div class="ok">✅ Neue Karte gespeichert! Die Barkeeper-App öffnet sich gleich …</div>';

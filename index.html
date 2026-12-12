@@ -316,6 +316,19 @@ nav.bot button.on .ic{filter:none;transform:translateY(-1px) scale(1.1)}
 .zbase{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:99px;background:rgba(139,92,246,.18);color:#c4b5fd;font-size:12.5px;font-weight:700}
 .ii{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--card2);font-size:11px;font-weight:800;margin-left:6px;color:var(--mut);vertical-align:2px}
 .o-ing{font-size:12.5px;color:var(--mut);font-weight:500;line-height:1.35}
+.o-items li.rtap{cursor:pointer;border-radius:10px;margin:0 -6px;padding:2px 6px;transition:background .15s}
+.o-items li.rtap:active{background:rgba(255,255,255,.07)}
+.rbtn{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:99px;background:rgba(139,92,246,.2);border:1px solid rgba(139,92,246,.45);font-size:11.5px;font-weight:700;vertical-align:middle}
+.nask .rbox{text-align:left;max-height:88vh;overflow:auto;position:relative}
+.nask .rbox>div:first-of-type,.nask .rbox h3,.nask .rbox .rhow{text-align:center}
+.nask .rbox h3{margin:8px 0 2px}
+.rhow{color:var(--mut);font-size:13.5px;font-style:italic;margin-bottom:6px}
+.rsec{font-weight:800;font-size:14px;letter-spacing:.02em;margin:14px 0 8px}
+.rcz{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.rcz li{display:flex;gap:12px;align-items:baseline;padding:9px 12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:15px}
+.rcz li b{min-width:84px;color:var(--acc,#c4b5fd)}
+.rcs{margin:0;padding-left:22px;display:block;font-size:15px;line-height:1.45;position:static}
+.rcs li{margin:0 0 8px;position:static}
 .installbox{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
 .xbtn{position:absolute;top:12px;right:14px;width:36px;height:36px;border-radius:50%;background:var(--card2);border:1px solid var(--line);font-size:15px;font-weight:700;z-index:3}
 </style>
@@ -540,18 +553,18 @@ function ingr(desc) {
 }
 /* Eingebaute Rezepte: greifen, wenn ein Getränk dieses Namens keine Zutaten eingetragen hat */
 const RECIPES = {
-  'virgin sunrise': 'Orangensaft, Grenadine',
-  'virgin mojito': 'Limette, frische Minze, brauner Zucker, Sprudelwasser',
+  'virgin sunrise': 'Orangensaft, Zitronensaft, Grenadine',
+  'virgin mojito': 'Limette, brauner Zucker, frische Minze, Ginger Ale, Sprudelwasser',
   'florida': 'Orangensaft, Ananassaft, Grapefruitsaft, Zitronensaft, Grenadine',
-  'coconut by feli': 'Coconut Kiss: Ananassaft, Sahne, Kokosnuss',
+  'coconut by feli': 'Coconut Kiss: Ananassaft, Orangensaft, Kokossirup, Sahne, Grenadine',
   'vodka o': 'Vodka, Orangensaft',
   'crystal kiss': 'Vodka, Sprite',
   'sunset kiss': 'Kirschlikör, Fanta',
   'midnight affair': 'Vodka, Cola',
   'cherry blossom': 'Kirschlikör, Sprite',
   'cherry noir': 'Kirschlikör, Cola',
-  'mojito': 'weißer Rum, Limette, brauner Zucker, frische Minze',
-  'wildberry lillet': 'Lillet Blanc, Wild-Berry-Limo, gefrorene Beeren'
+  'mojito': 'weißer Rum, Limette, brauner Zucker, frische Minze, Sprudelwasser',
+  'wildberry lillet': 'Lillet Blanc, Schweppes Wild Berry, gefrorene Beeren'
 };
 /* Umbenennung der Karte (Dez. 2026): alter Name → [neuer Name, Emoji] – Zutaten kommen aus RECIPES */
 const RENAMES = {
@@ -582,6 +595,51 @@ function renameItems(menu) {
 function renameRank(rank) {
   for (const k of ['top3', 'week', 'month', 'all']) for (const x of (rank && rank[k]) || []) { if (!x) continue; const r = renameOf(x.name || x.n); if (r) { if (x.name) x.name = r[0]; if (x.n) x.n = r[0]; if ('e' in x) x.e = r[1]; if ('emoji' in x) x.emoji = r[1]; } }
 }
+/* Rezepte mit Mengen & Zubereitung (vom Rezeptzettel) – für die Barkeeper-Ansicht */
+const KIRSCH = 'Eiswürfel in den Becher, Kirschlikör eingießen und mit %s auffüllen.';
+const WODKA = 'Eiswürfel in den Becher, Wodka eingießen und mit %s auffüllen.';
+const RECIPE_FULL = {
+  'coconut by feli': { how: 'geschüttelt / vorgemischt', z: [['10 cl', 'Ananassaft'], ['6 cl', 'Orangensaft'], ['3 cl', 'Kokossirup'], ['2 cl', 'flüssige Sahne'], ['1 cl', 'Grenadine'], ['', 'Eiswürfel']],
+    steps: ['Ananassaft, Orangensaft, Kokossirup und Sahne mit ein paar Eiswürfeln kräftig im Shaker schütteln (oder vorher in einer Karaffe anmischen).', 'In einen Becher mit frischem Eis gießen.', 'Zum Schluss 1 cl Grenadine langsam darüberlaufen lassen.'] },
+  'florida': { how: 'geschüttelt', z: [['8 cl', 'Orangensaft'], ['6 cl', 'Ananassaft'], ['4 cl', 'Grapefruitsaft (oder Maracujasaft)'], ['2 cl', 'Zitronensaft'], ['1 cl', 'Grenadine'], ['', 'Eiswürfel']],
+    steps: ['Alle Säfte zusammen mit Eiswürfeln kräftig shaken.', 'In einen Becher mit Eis abgießen.', 'Die 1 cl Grenadine zum Schluss für die Farbe hineinfließen lassen.'] },
+  'virgin sunrise': { how: 'direkt im Becher – ohne Shaker', z: [['14 cl', 'Orangensaft'], ['2 cl', 'Zitronensaft'], ['2 cl', 'Grenadine'], ['', 'Eiswürfel']],
+    steps: ['Becher mit Eiswürfeln füllen.', 'Orangensaft und Zitronensaft eingießen und kurz umrühren.', 'Grenadine langsam am Becher-Innenrand (am besten über einen Löffelrücken) eingießen – sie sinkt nach unten und macht den Sonnenaufgangs-Verlauf.'] },
+  'virgin mojito': { how: 'direkt im Becher', z: [['½', 'Limette (geachtelt)'], ['2 TL', 'brauner Rohrzucker'], ['6–8 Blätter', 'frische Minze'], ['15 cl', 'Ginger Ale / Sprudelwasser (halb/halb)'], ['', 'Eiswürfel']],
+    steps: ['Limette + Zucker im Becher zerdrücken.', 'Minze dazu.', 'Becher mit Eis füllen und den Rest (Ginger Ale / Sprudelwasser) rein.'] },
+  'wildberry lillet': { how: 'direkt im Becher bauen', z: [['5 cl', 'Lillet Blanc'], ['15 cl', 'Schweppes Wild Berry'], ['3–4', 'gefrorene Beeren'], ['', 'Eiswürfel']],
+    steps: ['Becher zu zwei Dritteln mit Eiswürfeln füllen.', 'Lillet Blanc eingießen, mit kaltem Wild Berry auffüllen.', 'Kurz umrühren und die Beeren oben draufgeben.'] },
+  'mojito': { how: 'direkt im Becher bauen', z: [['4 cl', 'weißer Rum'], ['½', 'Limette (geachtelt, ca. 2 cl Saft)'], ['2 TL', 'brauner Rohrzucker'], ['6–8 Blätter', 'frische Minze'], ['8–10 cl', 'Sprudelwasser'], ['', 'Eiswürfel']],
+    steps: ['Limettenachtel und Zucker in den Becher geben und mit einem Stößel (oder Löffelrücken) leicht andrücken.', 'Minzblätter kurz in der Handfläche anklatschen (gibt Aroma, ohne bitter zu werden) und dazugeben.', 'Rum darüber gießen, Becher mit Eis auffüllen.', 'Mit Sprudelwasser aufgießen und einmal gut von unten nach oben durchrühren.'] },
+  'sunset kiss': { how: 'Kirschlikör-Mix', z: [['4 cl', 'Kirschlikör'], ['15 cl', 'Fanta'], ['', 'Eiswürfel']], steps: [KIRSCH.replace('%s', 'Fanta')] },
+  'cherry noir': { how: 'Kirschlikör-Mix', z: [['4 cl', 'Kirschlikör'], ['15 cl', 'Cola'], ['', 'Eiswürfel']], steps: [KIRSCH.replace('%s', 'Cola')] },
+  'cherry blossom': { how: 'Kirschlikör-Mix', z: [['4 cl', 'Kirschlikör'], ['15 cl', 'Sprite'], ['', 'Eiswürfel']], steps: [KIRSCH.replace('%s', 'Sprite')] },
+  'vodka o': { how: 'Wodka-Mix', z: [['4 cl', 'Wodka'], ['15 cl', 'Orangensaft'], ['', 'Eiswürfel']], steps: [WODKA.replace('%s', 'Orangensaft')] },
+  'midnight affair': { how: 'Wodka-Mix', z: [['4 cl', 'Wodka'], ['15 cl', 'Cola'], ['', 'Eiswürfel']], steps: [WODKA.replace('%s', 'Cola')] },
+  'crystal kiss': { how: 'Wodka-Mix', z: [['4 cl', 'Wodka'], ['15 cl', 'Sprite'], ['', 'Eiswürfel']], steps: [WODKA.replace('%s', 'Sprite')] }
+};
+RECIPE_FULL['coconut kiss'] = RECIPE_FULL['coconut by feli'];
+const recipeOf = n => RECIPE_FULL[normName(n)] || null;
+const recipeShort = r => r.z.filter(x => x[0]).map(x => x[0] + ' ' + x[1].replace(/ \(.*\)$/, '')).join(' · ');
+function showRecipe(name, emoji, qty) {
+  const r = recipeOf(name); if (!r) return false;
+  document.querySelectorAll('.nask.rcp').forEach(x => x.remove());
+  const el = document.createElement('div'); el.className = 'nask rcp';
+  el.innerHTML = `<div class="box rbox"><button class="xbtn" data-n="x" aria-label="Schließen">✕</button>
+    <div style="font-size:44px;line-height:1">${esc(emoji || '🍹')}</div><h3>${qty > 1 ? qty + '× ' : ''}${esc(name)}</h3><div class="rhow">${esc(r.how)}</div>
+    <div class="rsec">🧾 Zutaten${qty > 1 ? ' <span class="muted" style="font-weight:500">(pro Getränk)</span>' : ''}</div>
+    <ul class="rcz">${r.z.map(x => `<li><b>${esc(x[0] || '+')}</b><span>${esc(x[1])}</span></li>`).join('')}</ul>
+    <div class="rsec">🥄 So geht's</div>
+    <ol class="rcs">${r.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+    <button class="btn pri block" data-n="x" style="margin-top:14px">Alles klar 👍</button></div>`;
+  el.addEventListener('click', e => { if (e.target === el || e.target.closest('[data-n="x"]')) { e.preventDefault(); e.stopPropagation(); el.remove(); } });
+  document.body.appendChild(el); return true;
+}
+/* Karte auf den Stand des Rezeptzettels bringen (Zutaten, die Gäste sehen) */
+const DESC_V4 = { 'virgin sunrise': 'Orangensaft, Zitronensaft, Grenadine', 'virgin mojito': 'Limette, brauner Zucker, frische Minze, Ginger Ale, Sprudelwasser',
+  'florida': 'Orangensaft, Ananassaft, Grapefruitsaft, Zitronensaft, Grenadine', 'coconut by feli': 'Coconut Kiss: Ananassaft, Orangensaft, Kokossirup, Sahne, Grenadine',
+  'mojito': 'weißer Rum, Limette, brauner Zucker, frische Minze, Sprudelwasser', 'wildberry lillet': 'Lillet Blanc, Schweppes Wild Berry, gefrorene Beeren' };
+function migrateMenu4(S) { if ((S.menuV || 0) >= 4) return; S.menuV = 4; for (const m of S.menu || []) { const d = DESC_V4[normName(m.name)]; if (d) m.desc = d; } }
 function migrateMenu2(S) {
   if ((S.menuV || 0) >= 3) return false;
   if ((S.menuV || 0) === 2) { S.menuV = 3; renameMenu(S); return true; }   // Dez. 2026: Nike Bike → Vodka O
@@ -765,7 +823,7 @@ const Bar = {
     if (typeof S.showStaff !== 'boolean') S.showStaff = true;
     if (!S.agg || typeof S.agg !== 'object') { S.agg = { top3: {}, alltime: {} }; (S.orders || []).filter(o => o.status !== 'cancel').forEach(o => this.aggAdd(o, 1)); }
     S.agg.top3 = S.agg.top3 || {}; S.agg.alltime = S.agg.alltime || {};
-    migrateMenu2(S); renameMenu(S); fillRecipes(S.menu);
+    migrateMenu2(S); renameMenu(S); migrateMenu4(S); fillRecipes(S.menu);
     this.save();
   },
   async ensureKeys() {
@@ -1058,7 +1116,7 @@ const Bar = {
     const sub = o.status === 'ready' ? `fertig ${ago(o.readyTs)}` : `${ago(o.ts)} · ${hhmm(o.ts)}`;
     return `<div class="order st-${o.status}">
       <div class="o-top"><div class="o-num">#${String(o.num).padStart(2, '0')}</div><div class="flex1"><div class="o-name">${esc(o.name)}</div><div class="o-time">${sub}</div></div><span class="tag ${o.status}">${tag}</span></div>
-      <ul class="o-items">${o.items.map(i => { const m = this.S.menu.find(x => x.id === i.id) || this.S.menu.find(x => x.name === i.name), z = m ? ingr(m.desc).list : [], zt = z.length ? z.join(' · ') : (m && m.about ? '✨ ' + m.about : ''); return `<li><span class="q">${i.qty}×</span><span>${esc(i.emoji || '')} ${esc(i.name)}${zt && o.status !== 'done' && o.status !== 'cancel' ? `<div class="o-ing">${esc(zt)}</div>` : ''}</span></li>`; }).join('')}</ul>
+      <ul class="o-items">${o.items.map(i => { const m = this.S.menu.find(x => x.id === i.id) || this.S.menu.find(x => x.name === i.name), z = m ? ingr(m.desc).list : [], zt = z.length ? z.join(' · ') : (m && m.about ? '✨ ' + m.about : ''); const rc = recipeOf(i.name), live = o.status !== 'done' && o.status !== 'cancel', line = rc ? recipeShort(rc) : zt; return `<li${rc ? ` class="rtap" data-a="recipe" data-n="${esc(i.name)}" data-e="${esc(i.emoji || '')}" data-q="${i.qty}"` : ''}><span class="q">${i.qty}×</span><span>${esc(i.emoji || '')} ${esc(i.name)}${rc ? ' <span class="rbtn">📖 Rezept</span>' : ''}${line && live ? `<div class="o-ing">${esc(line)}</div>` : ''}</span></li>`; }).join('')}</ul>
       ${o.note ? `<div class="o-note">📝 ${esc(o.note)}</div>` : ''}
       ${o.status === 'cancel' && o.cancelBy === 'guest' ? `<div class="o-cx">❌ Vom Gast storniert${o.cancelTs ? ' um ' + hhmm(o.cancelTs) : ''}</div>` : ''}
       ${o.alert === 'request' && !o.alertAck ? '<div class="o-warn">🙋 Gast möchte stornieren</div>' : ''}
@@ -1812,7 +1870,7 @@ const Helper = {
     const sub = o.status === 'ready' ? `fertig ${ago(o.readyTs)}` : `${ago(o.ts)} · ${hhmm(o.ts)}`;
     return `<div class="order st-${o.status} ${mine ? 'mine' : ''}">
       <div class="o-top"><div class="o-num">#${String(o.num).padStart(2, '0')}</div><div class="flex1"><div class="o-name">${esc(o.name)}</div><div class="o-time">${sub}</div></div><span class="tag ${o.status}">${tag}</span></div>
-      <ul class="o-items">${o.items.map(i => { const m = menu.find(x => x.id === i.id) || menu.find(x => x.name === i.name), z = m ? ingr(m.desc).list : [], zt = z.length ? z.join(' · ') : (m && m.about ? '✨ ' + m.about : ''); return `<li><span class="q">${i.qty}×</span><span>${esc(i.emoji || '')} ${esc(i.name)}${zt && o.status !== 'done' && o.status !== 'cancel' ? `<div class="o-ing">${esc(zt)}</div>` : ''}</span></li>`; }).join('')}</ul>
+      <ul class="o-items">${o.items.map(i => { const m = menu.find(x => x.id === i.id) || menu.find(x => x.name === i.name), z = m ? ingr(m.desc).list : [], zt = z.length ? z.join(' · ') : (m && m.about ? '✨ ' + m.about : ''); const rc = recipeOf(i.name), live = o.status !== 'done' && o.status !== 'cancel', line = rc ? recipeShort(rc) : zt; return `<li${rc ? ` class="rtap" data-a="recipe" data-n="${esc(i.name)}" data-e="${esc(i.emoji || '')}" data-q="${i.qty}"` : ''}><span class="q">${i.qty}×</span><span>${esc(i.emoji || '')} ${esc(i.name)}${rc ? ' <span class="rbtn">📖 Rezept</span>' : ''}${line && live ? `<div class="o-ing">${esc(line)}</div>` : ''}</span></li>`; }).join('')}</ul>
       ${o.note ? `<div class="o-note">📝 ${esc(o.note)}</div>` : ''}
       ${o.alert === 'request' && !o.alertAck ? '<div class="o-warn">🙋 Gast möchte stornieren</div>' : ''}
       ${o.staff ? `<div class="staffrow"><span class="who ${mine ? 'me' : ''}">${esc(o.staff.emoji)} ${mine ? 'Du' : esc(o.staff.name)}</span></div>` : (o.status === 'new' ? '<div class="staffrow"><span class="muted" style="font-size:13px">Noch niemand dran</span></div>' : '')}
@@ -1895,7 +1953,7 @@ const hashBar = new URLSearchParams(location.hash.slice(1)).get('bar');
 const hashMove = new URLSearchParams(location.hash.slice(1)).get('umzug');
 const hashHelper = new URLSearchParams(location.hash.slice(1)).get('helfer');
 const App = hashMove ? Mover : hashHelper ? Helper : hashBar ? Guest : Bar;
-document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || el.disabled) return; if (el.tagName === 'A') return; e.preventDefault(); if (el.dataset.a === 'install') { doInstall(); return; } if (el.dataset.a === 'notifOn') { enableNotif().then(r => { toast(r === 'granted' ? '🔔 Benachrichtigungen eingeschaltet' : r === 'denied' ? 'Blockiert – in den Einstellungen erlauben' : 'Nicht möglich'); App.render(); }); return; } if (el.dataset.a === 'notifTest') { notify('🔔 Test', 'Benachrichtigungen funktionieren.', { always: true, tag: 'bk-test' }); return; } App.act(el.dataset.a, el.dataset, el); });
+document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || el.disabled) return; if (el.tagName === 'A') return; e.preventDefault(); if (el.dataset.a === 'install') { doInstall(); return; } if (el.dataset.a === 'recipe') { showRecipe(el.dataset.n, el.dataset.e, +el.dataset.q || 1); return; } if (el.dataset.a === 'notifOn') { enableNotif().then(r => { toast(r === 'granted' ? '🔔 Benachrichtigungen eingeschaltet' : r === 'denied' ? 'Blockiert – in den Einstellungen erlauben' : 'Nicht möglich'); App.render(); }); return; } if (el.dataset.a === 'notifTest') { notify('🔔 Test', 'Benachrichtigungen funktionieren.', { always: true, tag: 'bk-test' }); return; } App.act(el.dataset.a, el.dataset, el); });
 document.addEventListener('change', e => { const el = e.target.closest('[data-c]'); if (el && App.change) App.change(el.dataset.c, el); });
 document.addEventListener('submit', e => { const f = e.target.closest('[data-f]'); if (!f) return; e.preventDefault(); App.submit && App.submit(f.dataset.f); });
 document.addEventListener('input', e => { if (App.input) App.input(e.target); });
